@@ -1,0 +1,54 @@
+import { exports } from "cloudflare:workers";
+import { describe, expect, it } from "vitest";
+
+const BASE = "https://stridebar.test";
+const call = (path: string, init: RequestInit = {}) => exports.default.fetch(new Request(`${BASE}${path}`, init));
+
+async function liveCode(): Promise<string> {
+  const res = await call("/pair", { method: "POST", headers: { "CF-Connecting-IP": "192.0.2.9" } });
+  return ((await res.json()) as { pair_code: string }).pair_code;
+}
+
+const post = (code: string, lang = "en") =>
+  call("/connect", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", "Accept-Language": lang },
+    body: new URLSearchParams({ code }),
+  });
+
+describe("phone pages", () => {
+  it("shows the code form, in the phone's language, prefilled from ?code=", async () => {
+    const en = await call("/?code=k7f29q", { headers: { "Accept-Language": "en-GB,en;q=0.9" } });
+    expect(en.status).toBe(200);
+    const html = await en.text();
+    expect(html).toContain("Code shown on your BUSY Bar");
+    expect(html).toContain('value="K7F29Q"');
+
+    const fr = await call("/", { headers: { "Accept-Language": "fr-FR,fr;q=0.9" } });
+    expect(await fr.text()).toContain("Code affiché sur ta BUSY Bar");
+  });
+
+  it("sends the security headers on every page", async () => {
+    const res = await call("/");
+    expect(res.headers.get("Content-Security-Policy")).toContain("default-src 'none'");
+    expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
+  });
+
+  it("accepts a live code however it was typed", async () => {
+    const code = await liveCode();
+    const typed = `${code.slice(0, 3).toLowerCase()} ${code.slice(3)}`;
+    const res = await post(typed);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain("Code accepted.");
+  });
+
+  it("refuses an unknown or malformed code, and escapes what was typed", async () => {
+    const res = await post("<b>x</b>");
+    expect(res.status).toBe(400);
+    const html = await res.text();
+    expect(html).toContain("not valid or has expired");
+    expect(html).not.toContain("<b>x</b>");
+    expect((await post("ZZZZZZ", "fr")).status).toBe(400);
+  });
+});
