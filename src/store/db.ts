@@ -137,6 +137,99 @@ export async function linkAthlete(db: D1Database, athlete: Athlete, code: string
   return results[1]?.meta.changes === 1;
 }
 
+/** The athlete a bar is linked to: null for an unknown bar, `athleteId: null` for one not paired yet. */
+export async function deviceLink(
+  db: D1Database,
+  deviceHash: string,
+): Promise<{ athleteId: number | null; lastSeenAt: number } | null> {
+  const row = await db
+    .prepare("SELECT athlete_id AS athleteId, last_seen_at AS lastSeenAt FROM devices WHERE device_hash = ?1")
+    .bind(deviceHash)
+    .first<{ athleteId: number | null; lastSeenAt: number }>();
+  return row ?? null;
+}
+
+/** Notes that a bar asked for its summary: once an hour at most, to keep writes rare. */
+export async function touchDevice(db: D1Database, deviceHash: string, now: number): Promise<void> {
+  await db
+    .prepare("UPDATE devices SET last_seen_at = ?2 WHERE device_hash = ?1 AND last_seen_at < ?3")
+    .bind(deviceHash, now, now - 3_600_000)
+    .run();
+}
+
+export interface AthleteRow extends Athlete {
+  version: number;
+}
+
+export async function getAthlete(db: D1Database, athleteId: number): Promise<AthleteRow | null> {
+  const row = await db
+    .prepare(
+      `SELECT athlete_id AS athleteId, enc_tokens AS encTokens, expires_at AS expiresAt, scope, firstname, version
+       FROM athletes WHERE athlete_id = ?1`,
+    )
+    .bind(athleteId)
+    .first<AthleteRow>();
+  return row ?? null;
+}
+
+/**
+ * Stores refreshed tokens if nobody else did since `version` was read. False when another
+ * request refreshed them first: its tokens are the good ones, the caller reads them again.
+ */
+export async function updateTokens(
+  db: D1Database,
+  athleteId: number,
+  version: number,
+  encTokens: string,
+  expiresAt: number,
+): Promise<boolean> {
+  const result = await db
+    .prepare(
+      "UPDATE athletes SET enc_tokens = ?3, expires_at = ?4, version = version + 1 WHERE athlete_id = ?1 AND version = ?2",
+    )
+    .bind(athleteId, version, encTokens, expiresAt)
+    .run();
+  return result.meta.changes === 1;
+}
+
+/** The cached summary, fresh or not: a stale one still serves while Strava is unavailable. */
+export async function cachedSummary(
+  db: D1Database,
+  athleteId: number,
+  sport: string,
+): Promise<{ json: string; expiresAt: number } | null> {
+  const row = await db
+    .prepare("SELECT json, expires_at AS expiresAt FROM summaries WHERE athlete_id = ?1 AND sport = ?2")
+    .bind(athleteId, sport)
+    .first<{ json: string; expiresAt: number }>();
+  return row ?? null;
+}
+
+export async function storeSummary(
+  db: D1Database,
+  athleteId: number,
+  sport: string,
+  json: string,
+  expiresAt: number,
+): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO summaries (athlete_id, sport, json, expires_at) VALUES (?1, ?2, ?3, ?4)
+       ON CONFLICT (athlete_id, sport) DO UPDATE SET json = excluded.json, expires_at = excluded.expires_at`,
+    )
+    .bind(athleteId, sport, json, expiresAt)
+    .run();
+}
+
+/** Forgets an athlete: their tokens, their caches, and the bars linked to them, which then get 401 and pair again. */
+export async function forgetAthlete(db: D1Database, athleteId: number): Promise<void> {
+  await db.batch([
+    db.prepare("DELETE FROM devices WHERE athlete_id = ?1").bind(athleteId),
+    db.prepare("DELETE FROM summaries WHERE athlete_id = ?1").bind(athleteId),
+    db.prepare("DELETE FROM athletes WHERE athlete_id = ?1").bind(athleteId),
+  ]);
+}
+
 /** Deletes every row past its expiry. Run by the hourly cron. */
 export async function cleanup(db: D1Database, now: number): Promise<void> {
   await db.batch([

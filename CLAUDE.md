@@ -35,6 +35,16 @@ Run `pnpm check && pnpm lint && pnpm test` before every commit. Commits follow C
 2. The phone: `GET /` (code form), `POST /connect` (20 codes per IP and hour): checks the code is live, stores a single-use OAuth state that expires with the code, shows the button to Strava's consent page (`/oauth/mobile/authorize` for a phone's User-Agent, `/oauth/authorize` otherwise; `scope=read,activity:read_all`, `redirect_uri=<BASE_URL>/strava/callback`).
 3. `GET /strava/callback`: takes the state first (it never serves twice), then: `error` → cancelled page; no `activity:read`/`activity:read_all` in `scope` → page explaining why; pair code expired meanwhile → page asking for the new code, without spending the authorization code; otherwise `POST https://www.strava.com/oauth/token`. A 403 that mentions the athlete limit → beta page. On success the tokens are sealed (`sealTokens()`: AES-GCM, fresh IV, the athlete id as additional data) and `linkAthlete()` stores the athlete, links the bar and deletes the pair code in one batch.
 
+## Summary
+
+`GET /bar/summary?sport=run|ride|all` (`src/routes/bar.ts`): 401 unknown bar, 409 not paired, 400 unknown sport. A cached summary (D1 `summaries`, 15 minutes) is served as is. Otherwise:
+
+1. An access token: refreshed when it expires within 5 minutes. The new pair is stored only if the row's `version` did not move (`updateTokens()`); if it did, another request refreshed first and its tokens are read back. A refresh refused with 400/401, or a 401 on the activities, means the athlete revoked the app: `forgetAthlete()` deletes the athlete, their caches and their bars, which get 401 and pair again.
+2. `GET /athlete/activities?after=<start of this ISO week or of this year, whichever is first, minus two days>&per_page=200`, page after page (10 at most). If none is of the sport, one more page `before` that date, for the last activity.
+3. `buildSummary()` (`src/strava/summary.ts`, pure): the athlete's today is taken from the `utc_offset` of their newest activity (the API contract does not carry the bar's time zone); week and year go by `start_date_local`. The year comes from the activity list, not from `/athletes/{id}/stats`, which skips private activities.
+
+On a Strava 429 or failure, the last cached summary is served however old (the hourly cron deletes it an hour after it expired), else 503 `strava_unavailable`.
+
 ## Tests and local runs
 
 - Tests call the Worker through `exports.default.fetch`; Strava is faked with `vi.spyOn(globalThis, "fetch")` (see `test/oauth.test.ts`). `vitest.config.ts` sets test-only values for the secrets.

@@ -1,28 +1,26 @@
 {
-	"$schema": "node_modules/wrangler/config-schema.json",
-	"name": "stridebar",
-	"main": "src/index.ts",
-	"compatibility_date": "2026-11-01",
-	"d1_databases": [
-		{
-			"binding": "DB",
-			"database_name": "stridebar",
-			// From `wrangler d1 create stridebar`. Not a secret: it only works with the account's credentials.
-			"database_id": "a30e5061-26fc-4203-89ac-b79d062cffe2",
-			"migrations_dir": "migrations"
-		}
-	],
-	// Hourly cleanup of expired codes, states, caches and rate-limit counters.
-	"triggers": {
-		"crons": [
-			"17 * * * *"
-		]
-	},
-	"vars": {
-		// The public address of the Worker, without a trailing slash. `pnpm dev` takes BASE_URL from .dev.vars instead.
-		"BASE_URL": "https://stridebar.carvalho-thomas.workers.dev"
-	},
-	"observability": {
-		"enabled": true
-	}
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "stridebar",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "stridebar",
+      // From `wrangler d1 create stridebar`. Not a secret: it only works with the account's credentials.
+      "database_id": "a30e5061-26fc-4203-89ac-b79d062cffe2",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Hourly cleanup of expired codes, states, caches and rate-limit counters.
+  "triggers": {
+    "crons": ["17 * * * *"]
+  },
+  "vars": {
+    // The public address of the Worker, without a trailing slash. `pnpm dev` takes BASE_URL from .dev.vars instead.
+    "BASE_URL": "https://stridebar.carvalho-thomas.workers.dev"
+  },
+  "observability": {
+    "enabled": true
+  }
 }

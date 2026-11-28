@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import type { Env } from "./env.ts";
+import { bar } from "./routes/bar.ts";
 import { pair } from "./routes/pair.ts";
 import { stravaOAuth } from "./routes/strava_oauth.ts";
 import { web } from "./routes/web.ts";
@@ -8,6 +9,7 @@ import { cleanup } from "./store/db.ts";
 const app = new Hono<{ Bindings: Env }>();
 
 app.route("/", pair);
+app.route("/", bar);
 app.route("/", web);
 app.route("/", stravaOAuth);
 
