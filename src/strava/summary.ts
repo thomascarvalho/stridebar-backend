@@ -40,12 +40,12 @@ export interface Summary {
    * streak goes back further than the activities the summary was made from.
    */
   streak: { weeks: number; more: boolean };
-  month: { km: number; count: number };
+  month: { km: number; count: number; elev_m: number; moving_s: number };
   /** Kilometres of each day of the current month, the 1st first: 28 to 31 values. */
   month_days: number[];
   /** Kilometres of each month of the year, January first: 12 values. */
   months: number[];
-  ytd: { km: number; count: number; elev_m: number; longest_km: number; longest_date: string | null };
+  ytd: { km: number; count: number; elev_m: number; moving_s: number; longest_km: number; longest_date: string | null };
   last: {
     id: string;
     sport: string;
@@ -139,8 +139,8 @@ export function buildSummary(
   const mine = newestFirst(activities.filter((a) => counts(a, sport)));
 
   const week = { metres: 0, count: 0, elev: 0, moving: 0 };
-  const year = { metres: 0, count: 0, elev: 0, longest: null as StravaActivity | null };
-  const month = { metres: 0, count: 0 };
+  const year = { metres: 0, count: 0, elev: 0, moving: 0, longest: null as StravaActivity | null };
+  const month = { metres: 0, count: 0, elev: 0, moving: 0 };
   const days = [0, 0, 0, 0, 0, 0, 0];
   const monthLength = monthStartOf(firstOfMonth + 31) - firstOfMonth;
   const monthDays = new Array<number>(monthLength).fill(0);
@@ -156,6 +156,7 @@ export function buildSummary(
       year.metres += activity.distance;
       year.count++;
       year.elev += activity.total_elevation_gain;
+      year.moving += activity.moving_time;
       if (year.longest === null || activity.distance > year.longest.distance) year.longest = activity;
       const m = new Date(day * DAY_MS).getUTCMonth();
       months[m] = (months[m] ?? 0) + activity.distance;
@@ -163,6 +164,8 @@ export function buildSummary(
     if (day >= firstOfMonth) {
       month.metres += activity.distance;
       month.count++;
+      month.elev += activity.total_elevation_gain;
+      month.moving += activity.moving_time;
       monthDays[day - firstOfMonth] = (monthDays[day - firstOfMonth] ?? 0) + activity.distance;
     }
     const slot = TREND_WEEKS - 1 - Math.floor((monday - mondayOf(day)) / 7);
@@ -194,13 +197,19 @@ export function buildSummary(
     days: days.map(km),
     weeks: weeks.map(km),
     streak: { weeks: streak, more },
-    month: { km: km(month.metres), count: month.count },
+    month: {
+      km: km(month.metres),
+      count: month.count,
+      elev_m: Math.round(month.elev),
+      moving_s: Math.round(month.moving),
+    },
     month_days: monthDays.map(km),
     months: months.map(km),
     ytd: {
       km: km(year.metres),
       count: year.count,
       elev_m: Math.round(year.elev),
+      moving_s: Math.round(year.moving),
       longest_km: year.longest === null ? 0 : km(year.longest.distance),
       longest_date: year.longest === null ? null : year.longest.start_date_local.slice(0, 10),
     },

@@ -53,7 +53,8 @@ describe("buildSummary", () => {
     ];
     const s = buildSummary(list, "run", NOW, 3600);
     expect(s.week).toEqual({ km: 18, count: 2, elev_m: 385, moving_s: 3120 + 2640 });
-    expect(s.ytd).toEqual({ km: 35, count: 4, elev_m: 405, longest_km: 12, longest_date: "2026-11-29" });
+    expect(s.ytd).toMatchObject({ km: 35, count: 4, elev_m: 405, longest_km: 12, longest_date: "2026-11-29" });
+    expect(s.ytd.moving_s).toBe(3120 + 2640 + 12 * 330 + 5 * 330);
     expect(s.last).toMatchObject({ sport: "TrailRun", km: 8, date: "2026-12-01", elev_m: 300 });
     expect(s.updated_at).toBe("2026-12-01T08:00:00Z");
     expect(JSON.stringify(s).length).toBeLessThan(800);
@@ -114,10 +115,10 @@ describe("buildSummary", () => {
       days: [0, 0, 0, 0, 0, 0, 0],
       weeks: new Array(12).fill(0),
       streak: { weeks: 0, more: false },
-      month: { km: 0, count: 0 },
+      month: { km: 0, count: 0, elev_m: 0, moving_s: 0 },
       month_days: new Array(31).fill(0),
       months: new Array(12).fill(0),
-      ytd: { km: 0, count: 0, elev_m: 0, longest_km: 0, longest_date: null },
+      ytd: { km: 0, count: 0, elev_m: 0, moving_s: 0, longest_km: 0, longest_date: null },
       last: null,
     });
   });
@@ -202,7 +203,7 @@ describe("the visualisations' data", () => {
       activity("2025-10-10T07:00:00", "Run", 50), // last year: not the year's longest
     ];
     const s = buildSummary(list, "run", NOW, 3600);
-    expect(s.month).toEqual({ km: 6, count: 1 });
+    expect(s.month).toEqual({ km: 6, count: 1, elev_m: 10, moving_s: 1980 });
     // December has 31 days; the run of the 1st is in the first slot.
     expect(s.month_days).toHaveLength(31);
     expect(s.month_days[0]).toBe(6);
