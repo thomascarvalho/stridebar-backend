@@ -35,7 +35,7 @@ async function show(res: Response): Promise<void> {
 }
 
 if (command === "create") {
-  const callback = process.env.CALLBACK_URL ?? "https://stridebar.carvalho-thomas.workers.dev/strava/webhook";
+  const callback = process.env.CALLBACK_URL ?? "https://stridebar.app/strava/webhook";
   const body = new URLSearchParams(credentials);
   body.set("callback_url", callback);
   body.set("verify_token", need("STRAVA_WEBHOOK_VERIFY_TOKEN"));

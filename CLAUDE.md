@@ -2,7 +2,7 @@
 
 The backend of Stride Bar, a BUSY Bar app that shows a runner's or a rider's Strava stats. It pairs a bar with a Strava account the way a TV pairs with a code, holds the Strava OAuth client secret and the athletes' tokens, and serves each bar a JSON summary of a few hundred bytes. It is the only place those secrets exist. Private repository.
 
-Runs on Cloudflare Workers, at https://stridebar.carvalho-thomas.workers.dev for now (no custom domain: the DNS of thomascarvalho.com is not on Cloudflare), with D1 for storage and a Cron Trigger for cleanup.
+Runs on Cloudflare Workers, at https://stridebar.app (a domain on Cloudflare, the Worker its custom domain), and still at https://stridebar.carvalho-thomas.workers.dev for bars on releases before 0.2.2, with D1 for storage and a Cron Trigger for cleanup.
 
 ## Commands
 

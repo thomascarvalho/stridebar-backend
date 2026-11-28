@@ -3,6 +3,10 @@
   "name": "stridebar",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
+  // stridebar.app, on Cloudflare: the Worker is its origin. The workers.dev address keeps working
+  // for bars on releases that still call it.
+  "routes": [{ "pattern": "stridebar.app", "custom_domain": true }],
+  "workers_dev": true,
   // Served as they are, before the Worker: the favicon and the official Strava artwork (PNG, unmodified).
   "assets": {
     "directory": "./public"
@@ -22,7 +26,7 @@
   },
   "vars": {
     // The public address of the Worker, without a trailing slash. `pnpm dev` takes BASE_URL from .dev.vars instead.
-    "BASE_URL": "https://stridebar.carvalho-thomas.workers.dev"
+    "BASE_URL": "https://stridebar.app"
   },
   "observability": {
     "enabled": true
