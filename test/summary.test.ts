@@ -56,7 +56,7 @@ describe("buildSummary", () => {
     expect(s.ytd).toEqual({ km: 35, count: 4, elev_m: 405, longest_km: 12, longest_date: "2026-11-29" });
     expect(s.last).toMatchObject({ sport: "TrailRun", km: 8, date: "2026-12-01", elev_m: 300 });
     expect(s.updated_at).toBe("2026-12-01T08:00:00Z");
-    expect(JSON.stringify(s).length).toBeLessThan(600);
+    expect(JSON.stringify(s).length).toBeLessThan(800);
   });
 
   it("goes by the local start date, not the UTC one", () => {
@@ -115,6 +115,8 @@ describe("buildSummary", () => {
       weeks: new Array(12).fill(0),
       streak: { weeks: 0, more: false },
       month: { km: 0, count: 0 },
+      month_days: new Array(31).fill(0),
+      months: new Array(12).fill(0),
       ytd: { km: 0, count: 0, elev_m: 0, longest_km: 0, longest_date: null },
       last: null,
     });
@@ -201,6 +203,13 @@ describe("the visualisations' data", () => {
     ];
     const s = buildSummary(list, "run", NOW, 3600);
     expect(s.month).toEqual({ km: 6, count: 1 });
+    // December has 31 days; the run of the 1st is in the first slot.
+    expect(s.month_days).toHaveLength(31);
+    expect(s.month_days[0]).toBe(6);
+    expect(s.months[3]).toBe(42.2);
+    expect(s.months[10]).toBe(9);
+    expect(s.months[11]).toBe(6);
+    expect(buildSummary([], "run", at("2027-02-10T08:00:00Z"), 0).month_days).toHaveLength(28);
     expect(s.ytd).toMatchObject({ longest_km: 42.2, longest_date: "2026-04-12", elev_m: 170 });
   });
 

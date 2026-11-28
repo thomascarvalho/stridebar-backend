@@ -93,10 +93,22 @@ describe("GET /bar/summary", () => {
     const res = await summary(token);
     expect(res.status).toBe(200);
     const text = await res.text();
-    expect(text.length).toBeLessThan(600);
+    expect(text.length).toBeLessThan(800);
     const body = JSON.parse(text);
     // The contract's fields first, then the ones added for the visualisations.
-    expect(Object.keys(body)).toEqual(["v", "updated_at", "week", "days", "weeks", "streak", "month", "ytd", "last"]);
+    expect(Object.keys(body)).toEqual([
+      "v",
+      "updated_at",
+      "week",
+      "days",
+      "weeks",
+      "streak",
+      "month",
+      "month_days",
+      "months",
+      "ytd",
+      "last",
+    ]);
     expect(body.week).toMatchObject({ km: 15.2, count: 2 });
     expect(body.ytd).toMatchObject({ km: 15.2, count: 2 });
     expect(body.last).toMatchObject({ id: "2", sport: "Run", km: 5 });

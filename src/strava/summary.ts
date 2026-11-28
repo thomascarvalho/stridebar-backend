@@ -41,6 +41,10 @@ export interface Summary {
    */
   streak: { weeks: number; more: boolean };
   month: { km: number; count: number };
+  /** Kilometres of each day of the current month, the 1st first: 28 to 31 values. */
+  month_days: number[];
+  /** Kilometres of each month of the year, January first: 12 values. */
+  months: number[];
   ytd: { km: number; count: number; elev_m: number; longest_km: number; longest_date: string | null };
   last: {
     id: string;
@@ -138,6 +142,9 @@ export function buildSummary(
   const year = { metres: 0, count: 0, elev: 0, longest: null as StravaActivity | null };
   const month = { metres: 0, count: 0 };
   const days = [0, 0, 0, 0, 0, 0, 0];
+  const monthLength = monthStartOf(firstOfMonth + 31) - firstOfMonth;
+  const monthDays = new Array<number>(monthLength).fill(0);
+  const months = new Array<number>(12).fill(0);
   const weeks = new Array<number>(TREND_WEEKS).fill(0);
   const active = new Set<number>();
 
@@ -150,10 +157,13 @@ export function buildSummary(
       year.count++;
       year.elev += activity.total_elevation_gain;
       if (year.longest === null || activity.distance > year.longest.distance) year.longest = activity;
+      const m = new Date(day * DAY_MS).getUTCMonth();
+      months[m] = (months[m] ?? 0) + activity.distance;
     }
     if (day >= firstOfMonth) {
       month.metres += activity.distance;
       month.count++;
+      monthDays[day - firstOfMonth] = (monthDays[day - firstOfMonth] ?? 0) + activity.distance;
     }
     const slot = TREND_WEEKS - 1 - Math.floor((monday - mondayOf(day)) / 7);
     if (slot >= 0 && slot < TREND_WEEKS) weeks[slot] = (weeks[slot] ?? 0) + activity.distance;
@@ -185,6 +195,8 @@ export function buildSummary(
     weeks: weeks.map(km),
     streak: { weeks: streak, more },
     month: { km: km(month.metres), count: month.count },
+    month_days: monthDays.map(km),
+    months: months.map(km),
     ytd: {
       km: km(year.metres),
       count: year.count,
