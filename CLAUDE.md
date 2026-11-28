@@ -27,6 +27,17 @@ Run `pnpm check && pnpm lint && pnpm test` before every commit. Commits follow C
 - `src/web/`: HTML templates and the FR/EN texts.
 - `migrations/`: D1 schema. `static/`: official Strava assets, favicon. `scripts/`: webhook subscription. `test/`.
 
+## Pairing flow
+
+1. The bar: `POST /pair` (code + device token), then `GET /pair/status` every few seconds.
+2. The phone: `GET /` (code form), `POST /connect` (20 codes per IP and hour): checks the code is live, stores a single-use OAuth state that expires with the code, shows the button to Strava's consent page (`/oauth/mobile/authorize` for a phone's User-Agent, `/oauth/authorize` otherwise; `scope=read,activity:read_all`, `redirect_uri=<BASE_URL>/strava/callback`).
+3. `GET /strava/callback`: takes the state first (it never serves twice), then: `error` → cancelled page; no `activity:read`/`activity:read_all` in `scope` → page explaining why; pair code expired meanwhile → page asking for the new code, without spending the authorization code; otherwise `POST https://www.strava.com/oauth/token`. A 403 that mentions the athlete limit → beta page. On success the tokens are sealed (`sealTokens()`: AES-GCM, fresh IV, the athlete id as additional data) and `linkAthlete()` stores the athlete, links the bar and deletes the pair code in one batch.
+
+## Tests and local runs
+
+- Tests call the Worker through `exports.default.fetch`; Strava is faked with `vi.spyOn(globalThis, "fetch")` (see `test/oauth.test.ts`). `vitest.config.ts` sets test-only values for the secrets.
+- `pnpm dev` reads the secrets from `.dev.vars` (git-ignored): `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET`, `TOKEN_ENC_KEY` (`openssl rand -base64 32`). With a fake client id the pages work up to Strava's consent page.
+
 The API the bar calls is fixed (see the app repo, busy-stride-bar): `POST /pair`, `GET /pair/status`, `GET /bar/summary`, `DELETE /bar/device`. Do not change a field or a status code without asking.
 
 ## Security rules

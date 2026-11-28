@@ -40,7 +40,9 @@ describe("phone pages", () => {
     const typed = `${code.slice(0, 3).toLowerCase()} ${code.slice(3)}`;
     const res = await post(typed);
     expect(res.status).toBe(200);
-    expect(await res.text()).toContain("Code accepted.");
+    const html = await res.text();
+    expect(html).toContain("Code accepted.");
+    expect(html).toContain("Connect with Strava");
   });
 
   it("refuses an unknown or malformed code, and escapes what was typed", async () => {

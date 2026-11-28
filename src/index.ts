@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type { Env } from "./env.ts";
 import { pair } from "./routes/pair.ts";
+import { stravaOAuth } from "./routes/strava_oauth.ts";
 import { web } from "./routes/web.ts";
 import { cleanup } from "./store/db.ts";
 
@@ -8,6 +9,7 @@ const app = new Hono<{ Bindings: Env }>();
 
 app.route("/", pair);
 app.route("/", web);
+app.route("/", stravaOAuth);
 
 app.notFound((c) => c.json({ error: "not_found" }, 404));
 app.onError((error, c) => {

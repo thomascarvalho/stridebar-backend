@@ -13,6 +13,10 @@ export default defineConfig(async () => {
           bindings: {
             TEST_MIGRATIONS: migrations,
             BASE_URL: "https://stridebar.test",
+            // Test values only: the real ones live in Cloudflare (wrangler secret put).
+            STRAVA_CLIENT_ID: "12345",
+            STRAVA_CLIENT_SECRET: "test-client-secret",
+            TOKEN_ENC_KEY: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
           },
         },
       }),

@@ -50,3 +50,57 @@ export function normalizePairCode(input: string): string | null {
   for (const ch of code) if (!PAIR_ALPHABET.includes(ch)) return null;
   return code;
 }
+
+export function fromBase64url(text: string): Uint8Array {
+  const base64 = text.replace(/-/g, "+").replace(/_/g, "/");
+  const binary = atob(base64 + "=".repeat((4 - (base64.length % 4)) % 4));
+  return Uint8Array.from(binary, (ch) => ch.charCodeAt(0));
+}
+
+/** A person's Strava access, as it is stored: encrypted, never in clear. */
+export interface StravaTokens {
+  access_token: string;
+  refresh_token: string;
+}
+
+async function tokenKey(keyBase64: string, usage: "encrypt" | "decrypt"): Promise<CryptoKey> {
+  const raw = Uint8Array.from(atob(keyBase64), (ch) => ch.charCodeAt(0));
+  if (raw.length !== 32) throw new Error("TOKEN_ENC_KEY must be 32 bytes, base64");
+  return crypto.subtle.importKey("raw", raw, "AES-GCM", false, [usage]);
+}
+
+/**
+ * Encrypts an athlete's tokens with AES-GCM, a fresh 12-byte IV every time. The athlete id is
+ * authenticated with them, so a row's tokens cannot be moved to another athlete's row.
+ * Format: "v1.<iv>.<ciphertext>", base64url.
+ */
+export async function sealTokens(tokens: StravaTokens, athleteId: number, keyBase64: string): Promise<string> {
+  const iv = randomBytes(12);
+  const plain = new TextEncoder().encode(JSON.stringify(tokens));
+  const sealed = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv, additionalData: new TextEncoder().encode(String(athleteId)) },
+    await tokenKey(keyBase64, "encrypt"),
+    plain,
+  );
+  return `v1.${base64url(iv)}.${base64url(new Uint8Array(sealed))}`;
+}
+
+/** The tokens back, or an error if the key, the athlete or the data does not match. */
+export async function openTokens(sealed: string, athleteId: number, keyBase64: string): Promise<StravaTokens> {
+  const [version, iv, data] = sealed.split(".");
+  if (version !== "v1" || iv === undefined || data === undefined) throw new Error("unknown token format");
+  const plain = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: fromBase64url(iv), additionalData: new TextEncoder().encode(String(athleteId)) },
+    await tokenKey(keyBase64, "decrypt"),
+    fromBase64url(data),
+  );
+  const tokens = JSON.parse(new TextDecoder().decode(plain)) as StravaTokens;
+  if (typeof tokens.access_token !== "string" || typeof tokens.refresh_token !== "string")
+    throw new Error("bad tokens");
+  return tokens;
+}
+
+/** A random OAuth state: 32 bytes, base64url. */
+export function oauthState(): string {
+  return base64url(randomBytes(32));
+}

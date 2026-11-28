@@ -1,15 +1,20 @@
-// The pages a person opens on their phone: the code form, then (step 2) the Strava connection.
+// The pages a person opens on their phone: the code form, then the button to Strava.
 
 import { Hono } from "hono";
 import type { Env } from "../env.ts";
-import { normalizePairCode } from "../store/crypto.ts";
-import { findPairCode } from "../store/db.ts";
-import { codeForm, escapeHtml, page, STYLESHEET } from "../web/html.ts";
+import { authorizeUrl, isMobile } from "../strava/oauth.ts";
+import { normalizePairCode, oauthState } from "../store/crypto.ts";
+import { createOAuthState, hit, livePairCode } from "../store/db.ts";
+import { codeForm, connectPage, messagePage, page, STYLESHEET } from "../web/html.ts";
 import { langOf, TEXTS } from "../web/i18n.ts";
 
 /** No script at all, styles from our own origin only, nothing framed, forms posted back here only. */
 const CSP =
   "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+
+/** Codes typed per IP and hour: plenty for a person, far too few to guess a code among 887 million. */
+export const CONNECT_LIMIT_PER_HOUR = 20;
+const HOUR_MS = 3_600_000;
 
 export const web = new Hono<{ Bindings: Env }>();
 
@@ -33,15 +38,29 @@ web.get("/", (c) => {
 web.post("/connect", async (c) => {
   const lang = langOf(c.req.header("Accept-Language"));
   const t = TEXTS[lang];
+  const now = Date.now();
+  const clientId = c.env.STRAVA_CLIENT_ID;
+  if (clientId === undefined || clientId === "")
+    return c.html(page(lang, t, messagePage(t, t.title, t.notConfigured, null)), 503);
+
+  const ip = c.req.header("CF-Connecting-IP") ?? "unknown";
+  const hour = Math.floor(now / HOUR_MS);
+  if ((await hit(c.env.DB, `connect:${ip}:${hour}`, (hour + 1) * HOUR_MS)) > CONNECT_LIMIT_PER_HOUR) {
+    return c.html(page(lang, t, messagePage(t, t.title, t.tooMany, null)), 429);
+  }
+
   const form = await c.req.parseBody();
   const typed = typeof form.code === "string" ? form.code : "";
   const code = normalizePairCode(typed);
-  const device = code === null ? null : await findPairCode(c.env.DB, code, Date.now());
+  const live = code === null ? null : await livePairCode(c.env.DB, code, now);
+  if (code === null || live === null) return c.html(page(lang, t, codeForm(t, typed.slice(0, 12), t.badCode)), 400);
 
-  if (device === null) return c.html(page(lang, t, codeForm(t, typed.slice(0, 12), t.badCode)), 400);
-
-  // Step 2 creates the OAuth state here and shows the "Connect with Strava" button.
-  return c.html(page(lang, t, `<p class="ok">${escapeHtml(t.codeOk)}</p><p>${escapeHtml(t.stravaSoon)}</p>`));
+  // Single use, and no longer valid than the code it started from.
+  const state = oauthState();
+  await createOAuthState(c.env.DB, state, code, Math.min(live.expiresAt, now + 10 * 60_000));
+  return c.html(
+    page(lang, t, connectPage(t, authorizeUrl(c.env, clientId, state, isMobile(c.req.header("User-Agent"))))),
+  );
 });
 
 web.get("/static/app.css", (c) => {

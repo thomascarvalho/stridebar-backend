@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { deviceToken, normalizePairCode, PAIR_ALPHABET, pairCode, sha256Hex } from "../src/store/crypto.ts";
+import {
+  deviceToken,
+  normalizePairCode,
+  openTokens,
+  PAIR_ALPHABET,
+  pairCode,
+  sealTokens,
+  sha256Hex,
+} from "../src/store/crypto.ts";
 
 describe("crypto", () => {
   it("draws 6-character codes from the alphabet, every character in use", () => {
@@ -28,5 +36,27 @@ describe("crypto", () => {
     expect(normalizePairCode("K7F29")).toBeNull();
     expect(normalizePairCode("K0F29Q")).toBeNull();
     expect(normalizePairCode("K7F29QX")).toBeNull();
+  });
+});
+
+describe("token sealing", () => {
+  const KEY = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
+  const tokens = { access_token: "a", refresh_token: "r" };
+
+  it("opens what it sealed, with a fresh IV every time", async () => {
+    const one = await sealTokens(tokens, 1, KEY);
+    const two = await sealTokens(tokens, 1, KEY);
+    expect(one).toMatch(/^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]+$/);
+    expect(one).not.toBe(two);
+    expect(await openTokens(one, 1, KEY)).toEqual(tokens);
+  });
+
+  it("refuses another athlete's row, another key or a changed byte", async () => {
+    const sealed = await sealTokens(tokens, 1, KEY);
+    await expect(openTokens(sealed, 2, KEY)).rejects.toThrow();
+    await expect(openTokens(sealed, 1, btoa("x".repeat(32)))).rejects.toThrow();
+    const flipped = `${sealed.slice(0, -2)}${sealed.endsWith("A") ? "B" : "A"}${sealed.slice(-1)}`;
+    await expect(openTokens(flipped, 1, KEY)).rejects.toThrow();
+    await expect(sealTokens(tokens, 1, btoa("short"))).rejects.toThrow(/32 bytes/);
   });
 });

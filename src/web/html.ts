@@ -37,6 +37,21 @@ ${alert}
 </form>`;
 }
 
+/** The page with the button to Strava. Step 4 puts the official "Connect with Strava" artwork in it. */
+export function connectPage(t: Texts, url: string): string {
+  return `<p class="ok">${escapeHtml(t.codeOk)}</p>
+<p>${escapeHtml(t.connectIntro)}</p>
+<a class="strava" href="${escapeHtml(url)}">${escapeHtml(t.connectButton)}</a>
+<p class="note">${escapeHtml(t.connectNote)}</p>`;
+}
+
+/** A result page: a title, a line, and a way back to the code form when there is one. */
+export function messagePage(t: Texts, title: string, line: string, again: string | null): string {
+  const link = again === null ? "" : `\n<a class="again" href="${escapeHtml(again)}">${escapeHtml(t.startAgain)}</a>`;
+  return `<h2>${escapeHtml(title)}</h2>
+<p>${escapeHtml(line)}</p>${link}`;
+}
+
 export const STYLESHEET = `
 :root { color-scheme: light dark; --accent: #2b6cb0; }
 * { box-sizing: border-box; }
@@ -48,4 +63,9 @@ input { width: 100%; font: inherit; font-size: 1.6rem; letter-spacing: .3em; tex
 button { width: 100%; margin-top: 1rem; font: inherit; font-weight: 600; padding: .8rem; border: 0; border-radius: .5rem; background: var(--accent); color: #fff; }
 .error { color: #c53030; font-weight: 600; }
 .ok { font-size: 1.2rem; font-weight: 600; }
+h2 { font-size: 1.3rem; margin: 1rem 0 .5rem; }
+a.strava, a.again { display: block; text-align: center; margin-top: 1rem; font-weight: 600; padding: .8rem; border-radius: .5rem; text-decoration: none; }
+a.strava { background: #fc5200; color: #fff; }
+a.again { border: 2px solid var(--accent); color: var(--accent); }
+.note { font-size: .9rem; color: GrayText; }
 `;
