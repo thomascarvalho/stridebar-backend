@@ -17,7 +17,7 @@ const post = (code: string, lang = "en") =>
   });
 
 describe("phone pages", () => {
-  it("shows the code form, in the phone's language, prefilled from ?code=", async () => {
+  it("shows the code form, in English whatever the phone's language, prefilled from ?code=", async () => {
     const en = await call("/?code=k7f29q", { headers: { "Accept-Language": "en-GB,en;q=0.9" } });
     expect(en.status).toBe(200);
     const html = await en.text();
@@ -25,7 +25,7 @@ describe("phone pages", () => {
     expect(html).toContain('value="K7F29Q"');
 
     const fr = await call("/", { headers: { "Accept-Language": "fr-FR,fr;q=0.9" } });
-    expect(await fr.text()).toContain("Code affiché sur ta BUSY Bar");
+    expect(await fr.text()).toContain("Code shown on your BUSY Bar");
   });
 
   it("sends the security headers on every page", async () => {
@@ -56,7 +56,7 @@ describe("phone pages", () => {
 });
 
 describe("privacy and branding", () => {
-  it("serves an honest privacy policy, in English and French, with the contact", async () => {
+  it("serves an honest privacy policy, in English, with the contact", async () => {
     const en = await call("/privacy", { headers: { "Accept-Language": "en" } });
     expect(en.status).toBe(200);
     const html = await en.text();
@@ -73,10 +73,7 @@ describe("privacy and branding", () => {
     expect(en.headers.get("Content-Security-Policy")).toContain("default-src 'none'");
 
     const fr = await (await call("/privacy", { headers: { "Accept-Language": "fr-FR" } })).text();
-    expect(fr).toContain("Ce qu&#39;il lit");
-    expect(await (await call("/privacy?lang=en", { headers: { "Accept-Language": "fr-FR" } })).text()).toContain(
-      "What it reads",
-    );
+    expect(fr).toContain("What it reads");
   });
 
   it("shows the official Connect with Strava button, our icon first, and Powered by Strava with the privacy link on every page", async () => {

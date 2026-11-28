@@ -7,12 +7,12 @@ import { canReadActivities, exchangeCode } from "../strava/oauth.ts";
 import { sealTokens } from "../store/crypto.ts";
 import { linkAthlete, livePairCode, takeOAuthState } from "../store/db.ts";
 import { messagePage, page } from "../web/html.ts";
-import { langOf, TEXTS } from "../web/i18n.ts";
+import { LANG, TEXTS } from "../web/i18n.ts";
 
 export const stravaOAuth = new Hono<{ Bindings: Env }>();
 
 stravaOAuth.get("/strava/callback", async (c) => {
-  const lang = langOf(c.req.header("Accept-Language"));
+  const lang = LANG;
   const t = TEXTS[lang];
   const show = (title: string, line: string, status: 200 | 400 | 403 | 409 | 502 | 503, again: string | null = "/") =>
     c.html(page(lang, t, messagePage(t, title, line, again)), status);

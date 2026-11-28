@@ -26,7 +26,7 @@ Run `pnpm check && pnpm lint && pnpm test` before every commit. Commits follow C
 - `src/routes/`: `pair.ts` (bar pairing), `bar.ts` (summary, unlink), `web.ts` (phone pages), `strava_oauth.ts`, `webhook.ts`.
 - `src/strava/`: `client.ts` (fetch, token refresh, rate-limit headers), `summary.ts` (pure: activities and stats → summary).
 - `src/store/`: `db.ts` (typed D1 access), `crypto.ts` (AES-GCM, SHA-256, random tokens).
-- `src/web/`: HTML templates and the FR/EN texts.
+- `src/web/`: HTML templates and the texts, in English only.
 - `migrations/`: D1 schema. `public/`: served as static assets before the Worker (favicon, our icon, the official Strava artwork as unmodified PNGs). `scripts/subscribe-webhook.ts`: the webhook subscription. `test/`.
 
 ## Pairing flow
