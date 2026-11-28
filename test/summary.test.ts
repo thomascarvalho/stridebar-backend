@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { athleteOffset, buildSummary, mondayOf, type StravaActivity, yearStartOf } from "../src/strava/summary.ts";
+import {
+  athleteOffset,
+  buildSummary,
+  mondayOf,
+  monthStartOf,
+  type StravaActivity,
+  windowStart,
+  yearStartOf,
+} from "../src/strava/summary.ts";
 
 let nextId = 1;
 /** An activity as Strava lists it, local start time written as UTC. */
@@ -45,10 +53,10 @@ describe("buildSummary", () => {
     ];
     const s = buildSummary(list, "run", NOW, 3600);
     expect(s.week).toEqual({ km: 18, count: 2, elev_m: 385, moving_s: 3120 + 2640 });
-    expect(s.ytd).toEqual({ km: 35, count: 4 });
+    expect(s.ytd).toEqual({ km: 35, count: 4, elev_m: 405, longest_km: 12, longest_date: "2026-11-29" });
     expect(s.last).toMatchObject({ sport: "TrailRun", km: 8, date: "2026-12-01", elev_m: 300 });
     expect(s.updated_at).toBe("2026-12-01T08:00:00Z");
-    expect(JSON.stringify(s).length).toBeLessThan(400);
+    expect(JSON.stringify(s).length).toBeLessThan(600);
   });
 
   it("goes by the local start date, not the UTC one", () => {
@@ -69,7 +77,7 @@ describe("buildSummary", () => {
     const list = [activity("2026-12-29T08:00:00", "Run", 10), activity("2027-01-02T08:00:00", "Run", 6)];
     const s = buildSummary(list, "run", at("2027-01-02T12:00:00Z"), 3600);
     expect(s.week).toMatchObject({ km: 16, count: 2 });
-    expect(s.ytd).toEqual({ km: 6, count: 1 });
+    expect(s.ytd).toMatchObject({ km: 6, count: 1 });
   });
 
   it("sorts the sports out: run, ride, both", () => {
@@ -103,7 +111,11 @@ describe("buildSummary", () => {
       v: 1,
       updated_at: "2026-12-01T08:00:00Z",
       week: { km: 0, count: 0, elev_m: 0, moving_s: 0 },
-      ytd: { km: 0, count: 0 },
+      days: [0, 0, 0, 0, 0, 0, 0],
+      weeks: new Array(12).fill(0),
+      streak: { weeks: 0, more: false },
+      month: { km: 0, count: 0 },
+      ytd: { km: 0, count: 0, elev_m: 0, longest_km: 0, longest_date: null },
       last: null,
     });
   });
@@ -122,5 +134,94 @@ describe("buildSummary", () => {
       ]),
     ).toBe(7200);
     expect(athleteOffset([])).toBe(0);
+  });
+});
+
+describe("the visualisations' data", () => {
+  // Tuesday December 1st 2026.
+  const NOW = at("2026-12-01T08:00:00Z");
+
+  it("splits the week into its days, Monday to Sunday", () => {
+    const list = [
+      activity("2026-11-30T07:00:00", "Run", 10),
+      activity("2026-11-30T18:00:00", "Run", 2.5),
+      activity("2026-12-01T06:00:00", "Run", 8),
+    ];
+    expect(buildSummary(list, "run", NOW, 3600).days).toEqual([12.5, 8, 0, 0, 0, 0, 0]);
+  });
+
+  it("gives the last 12 weeks, the oldest first, across the new year", () => {
+    const list = [
+      activity("2026-12-01T07:00:00", "Run", 5), // this week
+      activity("2026-11-25T07:00:00", "Run", 10), // last week
+      activity("2026-09-14T07:00:00", "Run", 7), // 11 weeks before this Monday: the oldest slot
+      activity("2026-09-13T07:00:00", "Run", 99), // the Sunday before it: out
+    ];
+    const weeks = buildSummary(list, "run", NOW, 3600).weeks;
+    expect(weeks).toHaveLength(12);
+    expect(weeks[11]).toBe(5);
+    expect(weeks[10]).toBe(10);
+    expect(weeks[0]).toBe(7);
+    expect(weeks.reduce((a, b) => a + b, 0)).toBe(22);
+
+    // In January, the trend goes back into last year.
+    const january = buildSummary([activity("2026-12-15T07:00:00", "Run", 4)], "run", at("2027-01-05T08:00:00Z"), 3600);
+    expect(january.weeks[8]).toBe(4);
+    expect(january.ytd.km).toBe(0);
+  });
+
+  it("counts the weeks in a row with an activity, not broken before the current week is over", () => {
+    const weekly = (mondays: string[]) => mondays.map((d) => activity(`${d}T07:00:00`, "Run", 5));
+    // This week, last week and the one before: 3.
+    expect(
+      buildSummary(weekly(["2026-11-30", "2026-11-23", "2026-11-16", "2026-11-02"]), "run", NOW, 3600).streak,
+    ).toEqual({ weeks: 3, more: false });
+    // Nothing yet this week: the streak still counts last week and before.
+    expect(buildSummary(weekly(["2026-11-23", "2026-11-16"]), "run", NOW, 3600).streak).toEqual({
+      weeks: 2,
+      more: false,
+    });
+    // Nothing last week either: broken.
+    expect(buildSummary(weekly(["2026-11-16"]), "run", NOW, 3600).streak).toEqual({ weeks: 0, more: false });
+    // Every week since the window starts (January 1st here): it may go further back.
+    const all = Array.from({ length: 49 }, (_, i) =>
+      activity(new Date(Date.UTC(2026, 0, 1) + i * 7 * 86_400_000).toISOString().slice(0, 19), "Run", 3),
+    );
+    const streak = buildSummary(all, "run", NOW, 3600).streak;
+    expect(streak.more).toBe(true);
+    expect(streak.weeks).toBeGreaterThanOrEqual(48);
+  });
+
+  it("totals the month, and finds the year's longest activity", () => {
+    const list = [
+      activity("2026-12-01T07:00:00", "Run", 6),
+      activity("2026-11-30T07:00:00", "Run", 9), // November
+      activity("2026-04-12T07:00:00", "Run", 42.2, { total_elevation_gain: 150 }),
+      activity("2025-10-10T07:00:00", "Run", 50), // last year: not the year's longest
+    ];
+    const s = buildSummary(list, "run", NOW, 3600);
+    expect(s.month).toEqual({ km: 6, count: 1 });
+    expect(s.ytd).toMatchObject({ longest_km: 42.2, longest_date: "2026-04-12", elev_m: 170 });
+  });
+
+  it("passes the last activity's records, achievements and kudos along", () => {
+    const s = buildSummary(
+      [activity("2026-12-01T07:00:00", "Run", 10, { pr_count: 2, achievement_count: 5, kudos_count: 14 })],
+      "run",
+      NOW,
+      3600,
+    );
+    expect(s.last).toMatchObject({ pr_count: 2, achievements: 5, kudos: 14 });
+    expect(buildSummary([activity("2026-12-01T07:00:00", "Run", 10)], "run", NOW, 3600).last).toMatchObject({
+      pr_count: 0,
+      achievements: 0,
+      kudos: 0,
+    });
+  });
+
+  it("asks for the 12 weeks or the year, whichever goes back further", () => {
+    expect(windowStart(day("2026-12-01"))).toBe(day("2026-01-01"));
+    expect(windowStart(day("2027-01-05"))).toBe(day("2026-10-19"));
+    expect(monthStartOf(day("2026-12-31"))).toBe(day("2026-12-01"));
   });
 });

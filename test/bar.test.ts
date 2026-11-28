@@ -93,9 +93,10 @@ describe("GET /bar/summary", () => {
     const res = await summary(token);
     expect(res.status).toBe(200);
     const text = await res.text();
-    expect(text.length).toBeLessThan(400);
+    expect(text.length).toBeLessThan(600);
     const body = JSON.parse(text);
-    expect(Object.keys(body)).toEqual(["v", "updated_at", "week", "ytd", "last"]);
+    // The contract's fields first, then the ones added for the visualisations.
+    expect(Object.keys(body)).toEqual(["v", "updated_at", "week", "days", "weeks", "streak", "month", "ytd", "last"]);
     expect(body.week).toMatchObject({ km: 15.2, count: 2 });
     expect(body.ytd).toMatchObject({ km: 15.2, count: 2 });
     expect(body.last).toMatchObject({ id: "2", sport: "Run", km: 5 });
@@ -212,7 +213,7 @@ describe("GET /bar/summary", () => {
     expect(seen.some((s) => s.url.searchParams.has("before"))).toBe(true);
   });
 
-  it("asks from the start of the week or of the year, whichever comes first, with two days' margin", async () => {
+  it("asks from the start of the 12 weeks or of the year, whichever comes first, with two days' margin", async () => {
     const { token } = await linkedBar();
     const seen = strava({});
     await summary(token);
@@ -222,6 +223,6 @@ describe("GET /bar/summary", () => {
       const d = Math.floor(Date.now() / 86_400_000);
       return (d - ((((d + 3) % 7) + 7) % 7)) * 86_400_000;
     })();
-    expect(after).toBe(Math.min(january, monday) - 2 * 86_400_000);
+    expect(after).toBe(Math.min(january, monday - 77 * 86_400_000) - 2 * 86_400_000);
   });
 });

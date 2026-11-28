@@ -143,5 +143,8 @@ function slim(a: StravaActivity): StravaActivity {
     total_elevation_gain: typeof a.total_elevation_gain === "number" ? a.total_elevation_gain : 0,
     start_date_local: a.start_date_local,
     utc_offset: a.utc_offset,
+    pr_count: a.pr_count,
+    achievement_count: a.achievement_count,
+    kudos_count: a.kudos_count,
   };
 }

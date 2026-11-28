@@ -40,8 +40,10 @@ Run `pnpm check && pnpm lint && pnpm test` before every commit. Commits follow C
 `GET /bar/summary?sport=run|ride|all` (`src/routes/bar.ts`): 401 unknown bar, 409 not paired, 400 unknown sport. A cached summary (D1 `summaries`, 15 minutes) is served as is. Otherwise:
 
 1. An access token: refreshed when it expires within 5 minutes. The new pair is stored only if the row's `version` did not move (`updateTokens()`); if it did, another request refreshed first and its tokens are read back. A refresh refused with 400/401, or a 401 on the activities, means the athlete revoked the app: `forgetAthlete()` deletes the athlete, their caches and their bars, which get 401 and pair again.
-2. `GET /athlete/activities?after=<start of this ISO week or of this year, whichever is first, minus two days>&per_page=200`, page after page (10 at most). If none is of the sport, one more page `before` that date, for the last activity.
+2. `GET /athlete/activities?after=<windowStart(), minus two days>&per_page=200`, page after page (10 at most). If none is of the sport, one more page `before` that date, for the last activity.
 3. `buildSummary()` (`src/strava/summary.ts`, pure): the athlete's today is taken from the `utc_offset` of their newest activity (the API contract does not carry the bar's time zone); week and year go by `start_date_local`. The year comes from the activity list, not from `/athletes/{id}/stats`, which skips private activities.
+
+Fields added to the original contract, for the bar's charts (additive: a bar on 0.1.0 ignores them, and a summary cached before them lacks them for up to 15 minutes): `days` (km of each day of the ISO week, Monday first), `weeks` (km of the last 12 ISO weeks, oldest first), `streak` (`weeks` in a row with an activity, `more` when it reaches back past the activities fetched), `month` (`km`, `count`), `ytd.elev_m`, `ytd.longest_km`, `ytd.longest_date`, `last.pr_count`, `last.achievements`, `last.kudos`. The activities are fetched from `windowStart()`: the 12 weeks' first Monday or January 1st, whichever is earlier.
 
 On a Strava 429 or failure, the last cached summary is served however old (the hourly cron deletes it an hour after it expired), else 503 `strava_unavailable`.
 

@@ -18,13 +18,30 @@ export interface StravaActivity {
   start_date_local: string;
   /** Seconds east of UTC where the activity took place. */
   utc_offset?: number;
+  pr_count?: number;
+  achievement_count?: number;
+  kudos_count?: number;
 }
+
+/** How many weeks the trend goes back, the current one included. */
+export const TREND_WEEKS = 12;
 
 export interface Summary {
   v: 1;
   updated_at: string;
   week: { km: number; count: number; elev_m: number; moving_s: number };
-  ytd: { km: number; count: number };
+  /** Kilometres of each day of the current ISO week, Monday to Sunday. */
+  days: number[];
+  /** Kilometres of the last 12 ISO weeks, the oldest first, the current one last. */
+  weeks: number[];
+  /**
+   * Weeks in a row with at least one activity, up to the current one (or the last one, while the
+   * current one has none yet: the streak is not broken before the week is over). `more` when the
+   * streak goes back further than the activities the summary was made from.
+   */
+  streak: { weeks: number; more: boolean };
+  month: { km: number; count: number };
+  ytd: { km: number; count: number; elev_m: number; longest_km: number; longest_date: string | null };
   last: {
     id: string;
     sport: string;
@@ -33,6 +50,9 @@ export interface Summary {
     pace_s_per_km: number | null;
     elev_m: number;
     date: string;
+    pr_count: number;
+    achievements: number;
+    kudos: number;
   } | null;
 }
 
@@ -52,6 +72,7 @@ export function counts(activity: StravaActivity, sport: Sport): boolean {
 
 const DAY_MS = 86_400_000;
 const km = (metres: number) => Math.round(metres / 100) / 10;
+const whole = (n: number | undefined) => (typeof n === "number" && Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0);
 
 /** The local day of an activity, as days since 1970-01-01. */
 function localDay(activity: StravaActivity): number {
@@ -68,6 +89,20 @@ export function yearStartOf(day: number): number {
   return Math.round(Date.UTC(new Date(day * DAY_MS).getUTCFullYear(), 0, 1) / DAY_MS);
 }
 
+/** The first day of the month `day` falls in. */
+export function monthStartOf(day: number): number {
+  const date = new Date(day * DAY_MS);
+  return Math.round(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1) / DAY_MS);
+}
+
+/**
+ * The first day the summary needs activities from, on `today`: the start of the trend's oldest
+ * week or January 1st, whichever comes first.
+ */
+export function windowStart(today: number): number {
+  return Math.min(mondayOf(today) - 7 * (TREND_WEEKS - 1), yearStartOf(today));
+}
+
 /**
  * Where the athlete is, in seconds east of UTC: the offset of their newest activity, the best the
  * backend knows. UTC without one.
@@ -82,12 +117,9 @@ export function newestFirst(activities: readonly StravaActivity[]): StravaActivi
 }
 
 /**
- * The summary for `sport` from the athlete's activities of this year (and, for the last activity,
- * any older ones passed along), on the athlete's today.
- *
- * - week: the ISO week (Monday to Sunday) of today, by local start date;
- * - ytd: January 1st to today, by local start date;
- * - last: the newest activity of the sport, whenever it was.
+ * The summary for `sport` from the athlete's activities since `windowStart(today)` (and, for the
+ * last activity, any older ones passed along), on the athlete's today. Everything goes by the
+ * local start date.
  */
 export function buildSummary(
   activities: readonly StravaActivity[],
@@ -98,31 +130,68 @@ export function buildSummary(
   const today = Math.floor((now + offsetSeconds * 1000) / DAY_MS);
   const monday = mondayOf(today);
   const january = yearStartOf(today);
+  const firstOfMonth = monthStartOf(today);
+  const since = windowStart(today);
   const mine = newestFirst(activities.filter((a) => counts(a, sport)));
 
   const week = { metres: 0, count: 0, elev: 0, moving: 0 };
-  const year = { metres: 0, count: 0 };
+  const year = { metres: 0, count: 0, elev: 0, longest: null as StravaActivity | null };
+  const month = { metres: 0, count: 0 };
+  const days = [0, 0, 0, 0, 0, 0, 0];
+  const weeks = new Array<number>(TREND_WEEKS).fill(0);
+  const active = new Set<number>();
+
   for (const activity of mine) {
     const day = localDay(activity);
     if (day > today) continue;
+    if (day >= since) active.add(mondayOf(day));
     if (day >= january) {
       year.metres += activity.distance;
       year.count++;
+      year.elev += activity.total_elevation_gain;
+      if (year.longest === null || activity.distance > year.longest.distance) year.longest = activity;
     }
+    if (day >= firstOfMonth) {
+      month.metres += activity.distance;
+      month.count++;
+    }
+    const slot = TREND_WEEKS - 1 - Math.floor((monday - mondayOf(day)) / 7);
+    if (slot >= 0 && slot < TREND_WEEKS) weeks[slot] = (weeks[slot] ?? 0) + activity.distance;
     if (day >= monday) {
       week.metres += activity.distance;
       week.count++;
       week.elev += activity.total_elevation_gain;
       week.moving += activity.moving_time;
+      days[day - monday] = (days[day - monday] ?? 0) + activity.distance;
     }
   }
+
+  // The current week counts once it has an activity; before that the streak runs up to last week.
+  let streakWeek = active.has(monday) ? monday : monday - 7;
+  let streak = 0;
+  while (active.has(streakWeek)) {
+    streak++;
+    streakWeek -= 7;
+  }
+  // The streak reached the first week the activities cover: it may go back further.
+  const more = streak > 0 && streakWeek < since;
 
   const newest = mine[0];
   return {
     v: 1,
     updated_at: new Date(now).toISOString().replace(/\.\d{3}Z$/, "Z"),
     week: { km: km(week.metres), count: week.count, elev_m: Math.round(week.elev), moving_s: Math.round(week.moving) },
-    ytd: { km: km(year.metres), count: year.count },
+    days: days.map(km),
+    weeks: weeks.map(km),
+    streak: { weeks: streak, more },
+    month: { km: km(month.metres), count: month.count },
+    ytd: {
+      km: km(year.metres),
+      count: year.count,
+      elev_m: Math.round(year.elev),
+      longest_km: year.longest === null ? 0 : km(year.longest.distance),
+      longest_date: year.longest === null ? null : year.longest.start_date_local.slice(0, 10),
+    },
     last:
       newest === undefined
         ? null
@@ -134,6 +203,9 @@ export function buildSummary(
             pace_s_per_km: newest.distance > 0 ? Math.round(newest.moving_time / (newest.distance / 1000)) : null,
             elev_m: Math.round(newest.total_elevation_gain),
             date: newest.start_date_local.slice(0, 10),
+            pr_count: whole(newest.pr_count),
+            achievements: whole(newest.achievement_count),
+            kudos: whole(newest.kudos_count),
           },
   };
 }

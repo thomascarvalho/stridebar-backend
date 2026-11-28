@@ -14,11 +14,10 @@ import {
   athleteOffset,
   buildSummary,
   counts,
-  mondayOf,
   type Sport,
   SPORTS,
   type StravaActivity,
-  yearStartOf,
+  windowStart,
 } from "../strava/summary.ts";
 import { openTokens, sealTokens } from "../store/crypto.ts";
 import {
@@ -74,17 +73,16 @@ async function accessToken(env: Env, athleteId: number, now: number): Promise<st
 }
 
 /**
- * The summary from Strava: every activity since the start of this week or this year, whichever
- * comes first (with two days' margin for time zones), plus older ones if there is no last
- * activity of the sport this year.
+ * The summary from Strava: every activity since the start of the 12-week trend or of this year,
+ * whichever comes first (with two days' margin for time zones), plus older ones if none of them is
+ * of the sport.
  */
 async function fromStrava(env: Env, athleteId: number, sport: Sport, now: number): Promise<string | StravaFailure> {
   const token = await accessToken(env, athleteId, now);
   if (typeof token !== "string") return token;
 
-  const today = Math.floor(now / DAY_MS);
-  const january = yearStartOf(today);
-  const from = Math.min(mondayOf(today), january) - 2;
+  // UTC's today: the athlete's may be a day off, hence two days' margin.
+  const from = windowStart(Math.floor(now / DAY_MS)) - 2;
   const recent = await activitiesAfter(token, from * 86_400);
   if (isFailure(recent)) return recent;
 
