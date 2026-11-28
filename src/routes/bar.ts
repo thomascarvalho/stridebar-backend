@@ -1,4 +1,4 @@
-// What the bar asks for once it is paired: its summary (and, step 5, to be unlinked).
+// What the bar asks for once it is paired: its summary, and to be unlinked.
 
 import { Hono } from "hono";
 import type { Env } from "../env.ts";
@@ -23,6 +23,7 @@ import {
 import { openTokens, sealTokens } from "../store/crypto.ts";
 import {
   cachedSummary,
+  deleteDevice,
   deviceLink,
   forgetAthlete,
   getAthlete,
@@ -30,6 +31,7 @@ import {
   touchDevice,
   updateTokens,
 } from "../store/db.ts";
+import { revokeAndForget } from "../store/forget.ts";
 import { bearerHash } from "./pair.ts";
 
 /** A summary is served from the cache this long; the webhook drops it sooner when an activity changes. */
@@ -129,4 +131,20 @@ bar.get("/bar/summary", async (c) => {
   // Strava down or rate limited: the last summary, however old, rather than nothing.
   if (cached !== null) return send(cached.json);
   return c.json({ error: "strava_unavailable" }, 503);
+});
+
+/**
+ * Unlinks the bar: it is deleted. If it was the athlete's last bar, the app's access is revoked
+ * on Strava and the athlete forgotten. 401 for a bar the backend does not know (any more).
+ */
+bar.delete("/bar/device", async (c) => {
+  const hash = await bearerHash(c.req.header("Authorization"));
+  const deleted = hash === null ? null : await deleteDevice(c.env.DB, hash);
+  if (deleted === null) return c.json({ error: "unauthorized" }, 401);
+
+  if (deleted.athleteId !== null) {
+    console.info(`unlink: a bar of athlete ${deleted.athleteId}, ${deleted.remaining} left`);
+    if (deleted.remaining === 0) await revokeAndForget(c.env, deleted.athleteId);
+  }
+  return c.body(null, 204);
 });

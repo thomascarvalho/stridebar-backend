@@ -235,6 +235,47 @@ export async function forgetAthlete(db: D1Database, athleteId: number): Promise<
   ]);
 }
 
+/** Deletes a bar and its pair codes. Returns the athlete it was linked to, if any, and how many bars that athlete still has. */
+export async function deleteDevice(
+  db: D1Database,
+  deviceHash: string,
+): Promise<{ athleteId: number | null; remaining: number } | null> {
+  const results = await db.batch([
+    db.prepare("DELETE FROM devices WHERE device_hash = ?1 RETURNING athlete_id AS athleteId").bind(deviceHash),
+    db.prepare("DELETE FROM pair_codes WHERE device_hash = ?1").bind(deviceHash),
+  ]);
+  const row = (results[0]?.results as { athleteId: number | null }[] | undefined)?.[0];
+  if (row === undefined) return null;
+  if (row.athleteId === null) return { athleteId: null, remaining: 0 };
+  const left = await db
+    .prepare("SELECT COUNT(*) AS n FROM devices WHERE athlete_id = ?1")
+    .bind(row.athleteId)
+    .first<{ n: number }>();
+  return { athleteId: row.athleteId, remaining: left?.n ?? 0 };
+}
+
+/** Athletes no bar is linked to any more, connected before `before`: their access is revoked and they are forgotten. */
+export async function orphanAthletes(db: D1Database, before: number): Promise<AthleteRow[]> {
+  const rows = await db
+    .prepare(
+      `SELECT athlete_id AS athleteId, enc_tokens AS encTokens, expires_at AS expiresAt, scope, firstname, version FROM athletes a
+       WHERE a.created_at < ?1 AND NOT EXISTS (SELECT 1 FROM devices d WHERE d.athlete_id = a.athlete_id)
+       LIMIT 10`,
+    )
+    .bind(before)
+    .all<AthleteRow>();
+  return rows.results;
+}
+
+/** Bars that never finished pairing, created before `before`. */
+export async function purgeUnpairedDevices(db: D1Database, before: number): Promise<number> {
+  const result = await db
+    .prepare("DELETE FROM devices WHERE athlete_id IS NULL AND created_at < ?1")
+    .bind(before)
+    .run();
+  return result.meta.changes;
+}
+
 /** Deletes every row past its expiry. Run by the hourly cron. */
 export async function cleanup(db: D1Database, now: number): Promise<void> {
   await db.batch([

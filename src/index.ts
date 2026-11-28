@@ -5,7 +5,7 @@ import { pair } from "./routes/pair.ts";
 import { stravaOAuth } from "./routes/strava_oauth.ts";
 import { webhook } from "./routes/webhook.ts";
 import { web } from "./routes/web.ts";
-import { cleanup } from "./store/db.ts";
+import { hourly } from "./cron.ts";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -25,6 +25,6 @@ app.onError((error, c) => {
 export default {
   fetch: app.fetch,
   async scheduled(_controller, env, ctx) {
-    ctx.waitUntil(cleanup(env.DB, Date.now()));
+    ctx.waitUntil(hourly(env, Date.now()));
   },
 } satisfies ExportedHandler<Env>;

@@ -7,6 +7,8 @@ const AUTHORIZE = "https://www.strava.com/oauth/authorize";
 /** The same page, which hands over to the Strava app on a phone that has it. */
 const AUTHORIZE_MOBILE = "https://www.strava.com/oauth/mobile/authorize";
 export const TOKEN_URL = "https://www.strava.com/oauth/token";
+/** Replaces /oauth/deauthorize, which stops working in June 2027. */
+export const REVOKE_URL = "https://www.strava.com/oauth/revoke";
 
 /** `read` for the first name, `activity:read_all` so that private activities count too. */
 export const SCOPE = "read,activity:read_all";
@@ -99,4 +101,33 @@ export async function exchangeCode(clientId: string, clientSecret: string, code:
     // Strava counts in seconds.
     expiresAt: b.expires_at * 1000,
   };
+}
+
+/**
+ * Revokes the app's access for an athlete: revoking the refresh token revokes its access token
+ * too. Strava answers 200 whether or not it knew the token; a 503 is worth one more try. True when
+ * Strava confirmed.
+ */
+export async function revokeToken(clientId: string, clientSecret: string, token: string): Promise<boolean> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(REVOKE_URL, {
+        method: "POST",
+        headers: {
+          Authorization: `Basic ${btoa(`${clientId}:${clientSecret}`)}`,
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams({ token, token_type_hint: "refresh_token" }),
+      });
+      if (res.ok) return true;
+      if (res.status !== 503) {
+        console.error(`revoke: HTTP ${res.status}`);
+        return false;
+      }
+    } catch {
+      // Network: one more try.
+    }
+  }
+  console.error("revoke: Strava unavailable");
+  return false;
 }

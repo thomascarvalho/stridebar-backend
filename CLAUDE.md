@@ -45,6 +45,12 @@ Run `pnpm check && pnpm lint && pnpm test` before every commit. Commits follow C
 
 On a Strava 429 or failure, the last cached summary is served however old (the hourly cron deletes it an hour after it expired), else 503 `strava_unavailable`.
 
+## Unlinking and purge
+
+- `DELETE /bar/device` (`src/routes/bar.ts`): 204, the bar and its pair codes deleted; 401 for a bar the backend does not know. If it was the athlete's last bar, `revokeAndForget()` (`src/store/forget.ts`) revokes the app's access with `POST https://www.strava.com/oauth/revoke` (Basic `client_id:client_secret`, the refresh token, one more try on a 503; `/oauth/deauthorize` stops working in June 2027) and deletes the athlete, their caches and bars. The data goes even when Strava cannot be reached.
+- The hourly cron (`src/cron.ts`, not in `index.ts`: a module's named exports are runtime entrypoints): expired rows, bars still unpaired after a day, and athletes left without a bar for a day (a connection whose pair code expired on the way), revoked and forgotten, 10 per run.
+- A revocation that comes from Strava (the webhook, or a refresh refused) only deletes: the access is already gone.
+
 ## Webhook and branding
 
 - `GET /strava/webhook` echoes `hub.challenge` when `hub.verify_token` matches `STRAVA_WEBHOOK_VERIFY_TOKEN` (compared in constant time). `POST /strava/webhook` answers 200 at once and does its work in `waitUntil`: an activity event drops the athlete's cached summaries, `updates.authorized == "false"` forgets the athlete. Strava does not sign events: once `STRAVA_WEBHOOK_SUBSCRIPTION_ID` is set, events of any other subscription are dropped.
