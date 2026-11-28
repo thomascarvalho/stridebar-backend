@@ -5,7 +5,16 @@ import type { Env } from "../env.ts";
 import { authorizeUrl, isMobile } from "../strava/oauth.ts";
 import { normalizePairCode, oauthState } from "../store/crypto.ts";
 import { createOAuthState, hit, livePairCode } from "../store/db.ts";
-import { codeForm, connectPage, homePage, messagePage, page, privacyPage, STYLESHEET } from "../web/html.ts";
+import {
+  codeForm,
+  connectPage,
+  homePage,
+  messagePage,
+  page,
+  privacyPage,
+  STYLESHEET,
+  STYLESHEET_VERSION,
+} from "../web/html.ts";
 import { LANG, TEXTS } from "../web/i18n.ts";
 import { PRIVACY } from "../web/privacy.ts";
 
@@ -72,7 +81,9 @@ web.get("/privacy", (c) => {
 
 web.get("/static/app.css", (c) => {
   c.header("Content-Type", "text/css; charset=utf-8");
-  c.header("Cache-Control", "public, max-age=86400");
+  // The pages link it by its fingerprint: that address never changes content. Any other is checked each time.
+  const current = c.req.query("v") === STYLESHEET_VERSION;
+  c.header("Cache-Control", current ? "public, max-age=31536000, immutable" : "no-cache");
   c.header("X-Content-Type-Options", "nosniff");
   return c.body(STYLESHEET);
 });

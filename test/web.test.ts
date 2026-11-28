@@ -38,6 +38,21 @@ describe("phone pages", () => {
     expect(res.headers.get("Content-Security-Policy")).toContain("media-src 'self'");
   });
 
+  it("links the stylesheet by a fingerprint of its content, so a new one is never stuck in a cache", async () => {
+    const html = await (await call("/")).text();
+    const href = html.match(/href="(\/static\/app\.css\?v=[0-9a-z]+)"/)?.[1];
+    expect(href).toBeDefined();
+
+    const css = await call(href ?? "");
+    expect(css.headers.get("Content-Type")).toContain("text/css");
+    expect(css.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable");
+    expect(await css.text()).toContain("color-scheme");
+
+    // An old link, or none: served too, but checked again every time.
+    expect((await call("/static/app.css")).headers.get("Cache-Control")).toBe("no-cache");
+    expect((await call("/static/app.css?v=old")).headers.get("Cache-Control")).toBe("no-cache");
+  });
+
   it("sends the security headers on every page", async () => {
     const res = await call("/");
     expect(res.headers.get("Content-Security-Policy")).toContain("default-src 'none'");

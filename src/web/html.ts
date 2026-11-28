@@ -16,7 +16,7 @@ export function page(lang: Lang, t: Texts, body: string, tabTitle: string = t.ti
 <title>${escapeHtml(tabTitle)}</title>
 <link rel="icon" href="/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="/static/icon-512.png">
-<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/app.css?v=${STYLESHEET_VERSION}">
 </head>
 <body>
 <main>
@@ -92,6 +92,21 @@ main { max-width: 34rem; }
 .privacy li { margin: .3rem 0; }
 .note { font-size: .9rem; color: GrayText; }
 `;
+
+/**
+ * A fingerprint of the stylesheet (FNV-1a, base 36), in its URL: a changed stylesheet gets a new
+ * address, so each version can be cached for good and none outlives a deploy.
+ */
+export const STYLESHEET_VERSION = fnv1a(STYLESHEET);
+
+function fnv1a(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(36);
+}
 
 /** The privacy policy page's body. */
 export function privacyPage(policy: {
