@@ -17,6 +17,8 @@ export default defineConfig(async () => {
             STRAVA_CLIENT_ID: "12345",
             STRAVA_CLIENT_SECRET: "test-client-secret",
             TOKEN_ENC_KEY: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+            STRAVA_WEBHOOK_VERIFY_TOKEN: "test-verify-token",
+            STRAVA_WEBHOOK_SUBSCRIPTION_ID: "120475",
           },
         },
       }),

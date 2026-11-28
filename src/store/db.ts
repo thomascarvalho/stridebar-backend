@@ -221,6 +221,11 @@ export async function storeSummary(
     .run();
 }
 
+/** Drops an athlete's cached summaries: the next request reads Strava again. */
+export async function dropSummaries(db: D1Database, athleteId: number): Promise<void> {
+  await db.prepare("DELETE FROM summaries WHERE athlete_id = ?1").bind(athleteId).run();
+}
+
 /** Forgets an athlete: their tokens, their caches, and the bars linked to them, which then get 401 and pair again. */
 export async function forgetAthlete(db: D1Database, athleteId: number): Promise<void> {
   await db.batch([

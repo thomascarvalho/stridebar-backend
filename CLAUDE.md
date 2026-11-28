@@ -27,7 +27,7 @@ Run `pnpm check && pnpm lint && pnpm test` before every commit. Commits follow C
 - `src/strava/`: `client.ts` (fetch, token refresh, rate-limit headers), `summary.ts` (pure: activities and stats → summary).
 - `src/store/`: `db.ts` (typed D1 access), `crypto.ts` (AES-GCM, SHA-256, random tokens).
 - `src/web/`: HTML templates and the FR/EN texts.
-- `migrations/`: D1 schema. `static/`: official Strava assets, favicon. `scripts/`: webhook subscription. `test/`.
+- `migrations/`: D1 schema. `public/`: served as static assets before the Worker (favicon, our icon, the official Strava artwork as unmodified PNGs). `scripts/subscribe-webhook.ts`: the webhook subscription. `test/`.
 
 ## Pairing flow
 
@@ -45,9 +45,17 @@ Run `pnpm check && pnpm lint && pnpm test` before every commit. Commits follow C
 
 On a Strava 429 or failure, the last cached summary is served however old (the hourly cron deletes it an hour after it expired), else 503 `strava_unavailable`.
 
+## Webhook and branding
+
+- `GET /strava/webhook` echoes `hub.challenge` when `hub.verify_token` matches `STRAVA_WEBHOOK_VERIFY_TOKEN` (compared in constant time). `POST /strava/webhook` answers 200 at once and does its work in `waitUntil`: an activity event drops the athlete's cached summaries, `updates.authorized == "false"` forgets the athlete. Strava does not sign events: once `STRAVA_WEBHOOK_SUBSCRIPTION_ID` is set, events of any other subscription are dropped.
+- `pnpm webhook create | list | delete <id>` (reads `.env.webhook`, git-ignored). `create` needs the Worker deployed with the verify token, since Strava checks the callback first.
+- Brand rules: our name and icon come first on every page; the official "Connect with Strava" button and "Powered by Strava" logo (black, or white in dark mode, through `<picture>`), unmodified, never bigger than ours. "Strava" never appears in our app's name or icon.
+- `/privacy` (`src/web/privacy.ts`): required for Strava's review. Keep it true to what the code does.
+
 ## Tests and local runs
 
 - Tests call the Worker through `exports.default.fetch`; Strava is faked with `vi.spyOn(globalThis, "fetch")` (see `test/oauth.test.ts`). `vitest.config.ts` sets test-only values for the secrets.
+- The local D1 lives in `.wrangler/` under the database id: after a change of id, `pnpm db:migrate` again.
 - `pnpm dev` reads the secrets from `.dev.vars` (git-ignored): `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET`, `TOKEN_ENC_KEY` (`openssl rand -base64 32`), and `BASE_URL=http://localhost:8787`, which overrides the production address of `wrangler.jsonc`. With a fake client id the pages work up to Strava's consent page.
 
 The API the bar calls is fixed (see the app repo, busy-stride-bar): `POST /pair`, `GET /pair/status`, `GET /bar/summary`, `DELETE /bar/device`. Do not change a field or a status code without asking.

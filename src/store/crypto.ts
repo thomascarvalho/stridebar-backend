@@ -104,3 +104,13 @@ export async function openTokens(sealed: string, athleteId: number, keyBase64: s
 export function oauthState(): string {
   return base64url(randomBytes(32));
 }
+
+/** Whether two secrets are equal, in a time that does not depend on where they differ, nor on their lengths. */
+export async function sameSecret(a: string, b: string): Promise<boolean> {
+  const encode = async (text: string) =>
+    new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+  const [x, y] = await Promise.all([encode(a), encode(b)]);
+  let diff = 0;
+  for (let i = 0; i < x.length; i++) diff |= (x[i] ?? 0) ^ (y[i] ?? 0);
+  return diff === 0;
+}

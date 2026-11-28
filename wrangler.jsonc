@@ -3,6 +3,10 @@
   "name": "stridebar",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
+  // Served as they are, before the Worker: the favicon and the official Strava artwork (PNG, unmodified).
+  "assets": {
+    "directory": "./public"
+  },
   "d1_databases": [
     {
       "binding": "DB",

@@ -54,3 +54,43 @@ describe("phone pages", () => {
     expect((await post("ZZZZZZ", "fr")).status).toBe(400);
   });
 });
+
+describe("privacy and branding", () => {
+  it("serves an honest privacy policy, in English and French, with the contact", async () => {
+    const en = await call("/privacy", { headers: { "Accept-Language": "en" } });
+    expect(en.status).toBe(200);
+    const html = await en.text();
+    for (const text of [
+      "What it reads",
+      "activity:read_all",
+      "AES-GCM",
+      "15 minutes",
+      "Revoke Access",
+      "thomas@thomascarvalho.com",
+      "Cloudflare",
+    ])
+      expect(html).toContain(text);
+    expect(en.headers.get("Content-Security-Policy")).toContain("default-src 'none'");
+
+    const fr = await (await call("/privacy", { headers: { "Accept-Language": "fr-FR" } })).text();
+    expect(fr).toContain("Ce qu&#39;il lit");
+    expect(await (await call("/privacy?lang=en", { headers: { "Accept-Language": "fr-FR" } })).text()).toContain(
+      "What it reads",
+    );
+  });
+
+  it("shows the official Connect with Strava button, our icon first, and Powered by Strava with the privacy link on every page", async () => {
+    const code = await liveCode();
+    const html = await (await post(code)).text();
+    expect(html).toContain(
+      '<img src="/static/strava/connect-with-strava.png" width="237" height="48" alt="Connect with Strava">',
+    );
+    for (const page of [html, await (await call("/")).text(), await (await call("/privacy")).text()]) {
+      expect(page).toContain('alt="Powered by Strava"');
+      expect(page).toContain('href="/privacy"');
+      expect(page).toContain('rel="icon" href="/favicon.png"');
+      // Our own name and icon come before any Strava artwork.
+      expect(page.indexOf("/static/icon-512.png")).toBeLessThan(page.indexOf("/static/strava/"));
+    }
+  });
+});

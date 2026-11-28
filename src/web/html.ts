@@ -7,20 +7,29 @@ export function escapeHtml(text: string): string {
 }
 
 /** A whole page around `body`, which must already be escaped HTML. */
-export function page(lang: Lang, t: Texts, body: string): string {
+export function page(lang: Lang, t: Texts, body: string, tabTitle: string = t.title): string {
   return `<!doctype html>
 <html lang="${lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escapeHtml(t.title)}</title>
+<title>${escapeHtml(tabTitle)}</title>
+<link rel="icon" href="/favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="/static/icon-512.png">
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
 <main>
-<h1>${escapeHtml(t.title)}</h1>
+<header><img src="/static/icon-512.png" width="48" height="48" alt=""><h1>${escapeHtml(t.title)}</h1></header>
 ${body}
 </main>
+<footer>
+<picture>
+<source srcset="/static/strava/powered-by-strava-white.png" media="(prefers-color-scheme: dark)">
+<img src="/static/strava/powered-by-strava-black.png" width="146" height="15" alt="Powered by Strava">
+</picture>
+<a href="/privacy">${escapeHtml(t.privacy)}</a>
+</footer>
 </body>
 </html>`;
 }
@@ -37,11 +46,11 @@ ${alert}
 </form>`;
 }
 
-/** The page with the button to Strava. Step 4 puts the official "Connect with Strava" artwork in it. */
+/** The page with the button to Strava: the official "Connect with Strava" artwork, unmodified. */
 export function connectPage(t: Texts, url: string): string {
   return `<p class="ok">${escapeHtml(t.codeOk)}</p>
 <p>${escapeHtml(t.connectIntro)}</p>
-<a class="strava" href="${escapeHtml(url)}">${escapeHtml(t.connectButton)}</a>
+<a class="strava" href="${escapeHtml(url)}"><img src="/static/strava/connect-with-strava.png" width="237" height="48" alt="${escapeHtml(t.connectButton)}"></a>
 <p class="note">${escapeHtml(t.connectNote)}</p>`;
 }
 
@@ -64,8 +73,36 @@ button { width: 100%; margin-top: 1rem; font: inherit; font-weight: 600; padding
 .error { color: #c53030; font-weight: 600; }
 .ok { font-size: 1.2rem; font-weight: 600; }
 h2 { font-size: 1.3rem; margin: 1rem 0 .5rem; }
-a.strava, a.again { display: block; text-align: center; margin-top: 1rem; font-weight: 600; padding: .8rem; border-radius: .5rem; text-decoration: none; }
-a.strava { background: #fc5200; color: #fff; }
-a.again { border: 2px solid var(--accent); color: var(--accent); }
+header { display: flex; align-items: center; gap: .75rem; margin-bottom: 1rem; }
+header img { border-radius: .6rem; }
+header h1 { margin: 0; }
+a.strava { display: block; width: fit-content; margin: 1.25rem auto; }
+a.strava img { display: block; }
+a.again { display: block; text-align: center; margin-top: 1rem; font-weight: 600; padding: .8rem; border-radius: .5rem; text-decoration: none; border: 2px solid var(--accent); color: var(--accent); }
+footer { max-width: 26rem; margin: 0 auto; padding: 0 1rem 2rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; font-size: .9rem; }
+footer a { color: GrayText; }
+.privacy h2 { font-size: 1.05rem; margin-top: 1.5rem; }
+.privacy li { margin: .3rem 0; }
 .note { font-size: .9rem; color: GrayText; }
 `;
+
+/** The privacy policy page's body. */
+export function privacyPage(policy: {
+  title: string;
+  intro: string;
+  sections: { title: string; lines: string[] }[];
+  updated: string;
+}): string {
+  const sections = policy.sections
+    .map(
+      (section) =>
+        `<h2>${escapeHtml(section.title)}</h2>\n<ul>${section.lines.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>`,
+    )
+    .join("\n");
+  return `<div class="privacy">
+<h2>${escapeHtml(policy.title)}</h2>
+<p>${escapeHtml(policy.intro)}</p>
+${sections}
+<p class="note">${escapeHtml(policy.updated)}</p>
+</div>`;
+}

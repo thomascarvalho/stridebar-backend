@@ -5,8 +5,9 @@ import type { Env } from "../env.ts";
 import { authorizeUrl, isMobile } from "../strava/oauth.ts";
 import { normalizePairCode, oauthState } from "../store/crypto.ts";
 import { createOAuthState, hit, livePairCode } from "../store/db.ts";
-import { codeForm, connectPage, messagePage, page, STYLESHEET } from "../web/html.ts";
+import { codeForm, connectPage, messagePage, page, privacyPage, STYLESHEET } from "../web/html.ts";
 import { langOf, TEXTS } from "../web/i18n.ts";
+import { PRIVACY } from "../web/privacy.ts";
 
 /** No script at all, styles from our own origin only, nothing framed, forms posted back here only. */
 const CSP =
@@ -61,6 +62,15 @@ web.post("/connect", async (c) => {
   return c.html(
     page(lang, t, connectPage(t, authorizeUrl(c.env, clientId, state, isMobile(c.req.header("User-Agent"))))),
   );
+});
+
+web.get("/privacy", (c) => {
+  const lang =
+    c.req.query("lang") === "fr" || c.req.query("lang") === "en"
+      ? (c.req.query("lang") as "fr" | "en")
+      : langOf(c.req.header("Accept-Language"));
+  const policy = PRIVACY[lang];
+  return c.html(page(lang, TEXTS[lang], privacyPage(policy), `Stride Bar: ${policy.title}`));
 });
 
 web.get("/static/app.css", (c) => {
