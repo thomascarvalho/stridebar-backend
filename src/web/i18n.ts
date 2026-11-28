@@ -11,6 +11,20 @@ export const TEXTS = {
       "Enter the code your bar shows, then connect your Strava account.",
       "No account to create: it takes about thirty seconds.",
     ],
+    tagline: "Your runs and rides from Strava, on your BUSY Bar.",
+    pitch:
+      "The week day by day, the last 12 weeks, the month, the year, your streak and your last run with its personal records: in big LED digits, each screen in its own colour, updated as soon as Strava has your activity.",
+    pairTitle: "Got a code on your bar?",
+    howTitle: "How it works",
+    how: [
+      "Install Stride Bar on your BUSY Bar, from the BUSY Apps Catalog, and launch it: it shows a six-letter code.",
+      "Open stridebar.app on your phone, type the code and connect your Strava account.",
+      "Thirty seconds later your bar says hello and shows your stats. No account to create, nothing to copy.",
+    ],
+    screensTitle: "On the bar",
+    screensAlt:
+      "Stride Bar on the BUSY Bar: the week and its days, the last 12 weeks, the year, the streak, the last run and its personal records, and the back display",
+    sourceLine: "Stride Bar is open source: the app on GitHub.",
     codeLabel: "Code shown on your BUSY Bar",
     continue: "Continue",
     badCode: "This code is not valid or has expired. Check your bar: it shows a new code every 10 minutes.",

@@ -5,7 +5,7 @@ import type { Env } from "../env.ts";
 import { authorizeUrl, isMobile } from "../strava/oauth.ts";
 import { normalizePairCode, oauthState } from "../store/crypto.ts";
 import { createOAuthState, hit, livePairCode } from "../store/db.ts";
-import { codeForm, connectPage, messagePage, page, privacyPage, STYLESHEET } from "../web/html.ts";
+import { codeForm, connectPage, homePage, messagePage, page, privacyPage, STYLESHEET } from "../web/html.ts";
 import { LANG, TEXTS } from "../web/i18n.ts";
 import { PRIVACY } from "../web/privacy.ts";
 
@@ -33,7 +33,7 @@ web.get("/", (c) => {
   const lang = LANG;
   const t = TEXTS[lang];
   const code = normalizePairCode(c.req.query("code") ?? "") ?? "";
-  return c.html(page(lang, t, codeForm(t, code, null)));
+  return c.html(page(lang, t, homePage(t, code)));
 });
 
 web.post("/connect", async (c) => {

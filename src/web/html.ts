@@ -34,8 +34,8 @@ ${body}
 </html>`;
 }
 
-export function codeForm(t: Texts, code: string, error: string | null): string {
-  const intro = t.intro.map((line) => `<p>${escapeHtml(line)}</p>`).join("\n");
+export function codeForm(t: Texts, code: string, error: string | null, withIntro = true): string {
+  const intro = withIntro ? t.intro.map((line) => `<p>${escapeHtml(line)}</p>`).join("\n") : "";
   const alert = error === null ? "" : `<p class="error" role="alert">${escapeHtml(error)}</p>`;
   return `${intro}
 <form method="post" action="/connect">
@@ -82,6 +82,12 @@ a.again { display: block; text-align: center; margin-top: 1rem; font-weight: 600
 footer { max-width: 26rem; margin: 0 auto; padding: 0 1rem 2rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; font-size: .9rem; }
 footer a { color: GrayText; }
 .privacy h2 { font-size: 1.05rem; margin-top: 1.5rem; }
+.tagline { font-size: 1.25rem; font-weight: 600; margin-top: 0; }
+.pair { margin: 1.5rem 0; padding: 1rem; border: 2px solid var(--accent); border-radius: .75rem; }
+.pair h2 { margin-top: 0; }
+.steps li { margin: .5rem 0; }
+.screens { width: 100%; height: auto; border-radius: .75rem; margin-top: .5rem; }
+main { max-width: 34rem; }
 .privacy li { margin: .3rem 0; }
 .note { font-size: .9rem; color: GrayText; }
 `;
@@ -105,4 +111,20 @@ export function privacyPage(policy: {
 ${sections}
 <p class="note">${escapeHtml(policy.updated)}</p>
 </div>`;
+}
+
+/** The home page: what Stride Bar is, the code form, how it works and what the bar shows. */
+export function homePage(t: Texts, code: string): string {
+  const steps = t.how.map((line) => `<li>${escapeHtml(line)}</li>`).join("");
+  return `<p class="tagline">${escapeHtml(t.tagline)}</p>
+<p>${escapeHtml(t.pitch)}</p>
+<section class="pair">
+<h2>${escapeHtml(t.pairTitle)}</h2>
+${codeForm(t, code, null, false)}
+</section>
+<h2>${escapeHtml(t.howTitle)}</h2>
+<ol class="steps">${steps}</ol>
+<h2>${escapeHtml(t.screensTitle)}</h2>
+<img class="screens" src="/static/screens.svg" width="1200" height="1032" alt="${escapeHtml(t.screensAlt)}">
+<p class="note"><a href="https://github.com/thomascarvalho/busy-stride-bar">${escapeHtml(t.sourceLine)}</a></p>`;
 }
