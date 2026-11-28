@@ -15,6 +15,7 @@ pnpm lint           # biome lint
 pnpm fmt            # biome format --write
 pnpm db:migrate     # apply migrations to the local D1
 pnpm db:migrate:remote  # apply them to the production D1
+pnpm run deploy     # wrangler deploy (`pnpm deploy` is a pnpm command of its own)
 ```
 
 Run `pnpm check && pnpm lint && pnpm test` before every commit. Commits follow Conventional Commits.
