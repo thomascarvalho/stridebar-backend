@@ -2,7 +2,7 @@
 
 The backend of Stride Bar, a BUSY Bar app that shows a runner's or a rider's Strava stats. It pairs a bar with a Strava account the way a TV pairs with a code, holds the Strava OAuth client secret and the athletes' tokens, and serves each bar a JSON summary of a few hundred bytes. It is the only place those secrets exist. Private repository.
 
-Runs on Cloudflare Workers, at its workers.dev address for now (no custom domain: the DNS of thomascarvalho.com is not on Cloudflare), with D1 for storage and a Cron Trigger for cleanup.
+Runs on Cloudflare Workers, at https://stridebar.carvalho-thomas.workers.dev for now (no custom domain: the DNS of thomascarvalho.com is not on Cloudflare), with D1 for storage and a Cron Trigger for cleanup.
 
 ## Commands
 
@@ -38,7 +38,7 @@ Run `pnpm check && pnpm lint && pnpm test` before every commit. Commits follow C
 ## Tests and local runs
 
 - Tests call the Worker through `exports.default.fetch`; Strava is faked with `vi.spyOn(globalThis, "fetch")` (see `test/oauth.test.ts`). `vitest.config.ts` sets test-only values for the secrets.
-- `pnpm dev` reads the secrets from `.dev.vars` (git-ignored): `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET`, `TOKEN_ENC_KEY` (`openssl rand -base64 32`). With a fake client id the pages work up to Strava's consent page.
+- `pnpm dev` reads the secrets from `.dev.vars` (git-ignored): `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET`, `TOKEN_ENC_KEY` (`openssl rand -base64 32`), and `BASE_URL=http://localhost:8787`, which overrides the production address of `wrangler.jsonc`. With a fake client id the pages work up to Strava's consent page.
 
 The API the bar calls is fixed (see the app repo, busy-stride-bar): `POST /pair`, `GET /pair/status`, `GET /bar/summary`, `DELETE /bar/device`. Do not change a field or a status code without asking.
 
