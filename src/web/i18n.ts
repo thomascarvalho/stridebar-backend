@@ -14,6 +14,8 @@ export const TEXTS = {
     tagline: "Your runs and rides from Strava, on your BUSY Bar.",
     pitch:
       "The week day by day, the last 12 weeks, the month, the year, your streak and your last run with its personal records: in big LED digits, each screen in its own colour, updated as soon as Strava has your activity.",
+    filmLabel:
+      "A 30-second film: Stride Bar on a BUSY Bar, its screens one after the other, the pairing from a phone, and a new run showing up",
     pairTitle: "Got a code on your bar?",
     howTitle: "How it works",
     how: [

@@ -28,6 +28,16 @@ describe("phone pages", () => {
     expect(await fr.text()).toContain("Code shown on your BUSY Bar");
   });
 
+  it("plays the film on the home page, from our own origin, without autoplay", async () => {
+    const res = await call("/");
+    const html = await res.text();
+    expect(html).toContain('<video class="film"');
+    expect(html).toContain('src="/static/stride-bar.mp4"');
+    expect(html).toContain('poster="/static/stride-bar-poster.jpg"');
+    expect(html).not.toContain("autoplay");
+    expect(res.headers.get("Content-Security-Policy")).toContain("media-src 'self'");
+  });
+
   it("sends the security headers on every page", async () => {
     const res = await call("/");
     expect(res.headers.get("Content-Security-Policy")).toContain("default-src 'none'");

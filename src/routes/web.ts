@@ -9,9 +9,9 @@ import { codeForm, connectPage, homePage, messagePage, page, privacyPage, STYLES
 import { LANG, TEXTS } from "../web/i18n.ts";
 import { PRIVACY } from "../web/privacy.ts";
 
-/** No script at all, styles from our own origin only, nothing framed, forms posted back here only. */
+/** No script at all, styles, images and the film from our own origin only, nothing framed, forms posted back here only. */
 const CSP =
-  "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+  "default-src 'none'; style-src 'self'; img-src 'self'; media-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 /** Codes typed per IP and hour: plenty for a person, far too few to guess a code among 887 million. */
 export const CONNECT_LIMIT_PER_HOUR = 20;

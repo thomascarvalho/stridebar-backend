@@ -1,0 +1,79 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; background: var(--ground); font-family: Inter, sans-serif; overflow: hidden; }
+    /* The tour's panel, at the same place: the display lands in it. */
+    #desk-flat { position: absolute; inset: 0; }
+    #desk-chrome {
+      position: absolute; left: 140px; top: 352px; width: 1640px; height: 376px;
+      border-radius: 40px; background: linear-gradient(180deg, #121212 0%, #050505 55%, #0b0b0b 100%);
+      box-shadow: 0 0 0 10px #f7f7f8, 0 0 0 11px #d9dade, 0 50px 90px -30px rgba(0,0,0,.35);
+    }
+    .desk-flat-led { position: absolute; left: 160px; top: 360px; width: 1600px; height: 355.6px; }
+    /* The photo, 1920x1080; GSAP pushes into its display. */
+    #desk-stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
+    #desk-photo { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+    /* Laid onto the photo's display in perspective by the script (matrix3d from the four corners). */
+    #desk-cover { position: absolute; left: 0; top: 0; width: 1000px; height: 260px; border-radius: 18px; background: #090909; transform-origin: 0 0; }
+    #desk-week { position: absolute; left: 0; top: 0; width: 720px; height: 160px; transform-origin: 0 0; }
+    #desk-title {
+      position: absolute; left: 0; right: 0; top: 150px; text-align: center;
+      color: var(--ink); font-weight: 900; letter-spacing: -0.035em; font-size: 84px; line-height: 1;
+    }
+    .desk-w { display: inline-block; }
+  </style>
+  <div id="root" data-composition-id="desk" data-width="1920" data-height="1080">
+    <div id="desk-flat" class="clip" data-start="0" data-duration="4.2" data-track-index="1">
+      <div id="desk-chrome"></div>
+      <img class="desk-flat-led" src="assets/screens/off.svg" alt="" />
+      <img class="desk-flat-led" src="assets/screens/week.svg" alt="" />
+    </div>
+    <div id="desk-stage" class="clip" data-start="0" data-duration="4.2" data-track-index="2">
+      <img id="desk-photo" src="assets/bar-desk.jpg" alt="The author's BUSY Bar on a desk" />
+      <div id="desk-cover"></div>
+      <img id="desk-week" src="assets/screens/week.svg" alt="The week screen: 23.4 km and a bar for each day" />
+    </div>
+    <h1 id="desk-title" class="clip" data-start="0" data-duration="4.2" data-track-index="3">
+      <span class="desk-w" id="desk-w1">Your</span> <span class="desk-w" id="desk-w2">Strava</span>
+      <span class="desk-w" id="desk-w3">week,</span> <span class="desk-w" id="desk-w4">on</span>
+      <span class="desk-w" id="desk-w5">your</span> <span class="desk-w" id="desk-w6">desk.</span>
+    </h1>
+  </div>
+  <script>
+    // The display's glass in the photo, measured on the picture: top-left, top-right, bottom-right, bottom-left.
+    const GLASS = [[159.6, 417.7], [1695.6, 403.2], [1629.0, 781.2], [229.5, 795.7]];
+    const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    const at = (u, v) => lerp(lerp(GLASS[0], GLASS[1], u), lerp(GLASS[3], GLASS[2], u), v);
+    // The LEDs sit inside the glass, with a margin.
+    const LEDS = [at(0.03, 0.095), at(0.97, 0.095), at(0.97, 0.905), at(0.03, 0.905)];
+
+    /** CSS matrix3d that lays a w x h element (origin top left) onto a quad. */
+    function onto(w, h, [[x0, y0], [x1, y1], [x2, y2], [x3, y3]]) {
+      const dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3;
+      const dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;
+      const den = dx1 * dy2 - dx2 * dy1;
+      const g = (dx3 * dy2 - dx2 * dy3) / den, hh = (dx1 * dy3 - dx3 * dy1) / den;
+      const a = x1 - x0 + g * x1, b = x3 - x0 + hh * x3, d = y1 - y0 + g * y1, e = y3 - y0 + hh * y3;
+      return `matrix3d(${[a / w, d / w, 0, g / w, b / h, e / h, 0, hh / h, 0, 0, 1, 0, x0, y0, 0, 1].join(",")})`;
+    }
+    document.querySelector("#desk-cover").style.transform = onto(1000, 260, GLASS);
+    document.querySelector("#desk-week").style.transform = onto(720, 160, LEDS);
+
+    const tl = gsap.timeline({ paused: true });
+    const words = ["#desk-w1", "#desk-w2", "#desk-w3", "#desk-w4", "#desk-w5", "#desk-w6"];
+    // Landing: the photo's LEDs (centre ~928,600, ~1445 wide) onto the flat panel (centre 960,538, 1600 wide).
+    const S1 = 1.11, X1 = 960 - 928.5 * S1, Y1 = 537.8 - 599.5 * S1;
+    tl.fromTo("#desk-stage", { x: 0, y: 0, scale: 1, opacity: 1 }, { x: 0, y: 0, scale: 1, opacity: 1, duration: 0.01 }, 0);
+    tl.fromTo("#desk-flat", { opacity: 0 }, { opacity: 0, duration: 0.01 }, 0);
+    tl.set(words, { opacity: 0, filter: "blur(6px)" }, 0);
+    words.forEach((w, i) => tl.to(w, { opacity: 1, filter: "blur(0px)", duration: 0.16, ease: "power4.out" }, 0.3 + i * 0.09));
+    // The bar wakes up: the week lights column by column.
+    tl.fromTo("#desk-week", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 1.0, ease: "power2.inOut" }, 0.9);
+    // Into the display: the photo pushes in and gives way to the flat panel.
+    words.forEach((w, i) => tl.to(w, { opacity: 0, filter: "blur(6px)", duration: 0.14, ease: "power3.in" }, 2.9 + i * 0.03));
+    tl.to("#desk-stage", { x: X1, y: Y1, scale: S1, duration: 0.9, ease: "power2.inOut" }, 3.1);
+    tl.to("#desk-flat", { opacity: 1, duration: 0.45, ease: "power2.inOut" }, 3.45);
+    tl.to("#desk-stage", { opacity: 0, duration: 0.45, ease: "power2.inOut" }, 3.5);
+    window.__timelines = window.__timelines || {};
+    window.__timelines["desk"] = tl;
+  </script>
+</template>

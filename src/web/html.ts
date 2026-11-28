@@ -87,6 +87,7 @@ footer a { color: GrayText; }
 .pair h2 { margin-top: 0; }
 .steps li { margin: .5rem 0; }
 .screens { width: 100%; height: auto; border-radius: .75rem; margin-top: .5rem; }
+.film { display: block; width: 100%; height: auto; border-radius: .75rem; background: #000; }
 main { max-width: 34rem; }
 .privacy li { margin: .3rem 0; }
 .note { font-size: .9rem; color: GrayText; }
@@ -118,6 +119,7 @@ export function homePage(t: Texts, code: string): string {
   const steps = t.how.map((line) => `<li>${escapeHtml(line)}</li>`).join("");
   return `<p class="tagline">${escapeHtml(t.tagline)}</p>
 <p>${escapeHtml(t.pitch)}</p>
+<video class="film" src="/static/stride-bar.mp4" poster="/static/stride-bar-poster.jpg" width="1920" height="1080" controls muted playsinline preload="none" aria-label="${escapeHtml(t.filmLabel)}"></video>
 <section class="pair">
 <h2>${escapeHtml(t.pairTitle)}</h2>
 ${codeForm(t, code, null, false)}

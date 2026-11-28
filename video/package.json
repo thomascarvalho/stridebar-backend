@@ -1,0 +1,11 @@
+{
+  "name": "stride-video",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "leds": "node tools/leds.mjs ../../busy-stride-bar/screenshots",
+    "dev": "npx --yes hyperframes@0.9.104 preview",
+    "check": "npx --yes hyperframes@0.9.104 check",
+    "render": "npx --yes hyperframes@0.9.104 render -q delivery -o ../public/static/stride-bar.mp4"
+  }
+}

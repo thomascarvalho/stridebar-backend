@@ -1,0 +1,72 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; background: var(--ground); font-family: Inter, sans-serif; }
+    #tour-bar {
+      position: absolute; left: 140px; top: 352px; width: 1640px; height: 376px;
+      border-radius: 40px; background: linear-gradient(180deg, #121212 0%, #050505 55%, #0b0b0b 100%); box-shadow: 0 0 0 10px #f7f7f8, 0 0 0 11px #d9dade, 0 50px 90px -30px rgba(0,0,0,.35);
+    }
+    .tour-led { position: absolute; left: 20px; top: 8px; width: 1600px; height: 355.6px; }
+    #tour-glow {
+      position: absolute; left: 260px; top: 300px; width: 1400px; height: 480px; border-radius: 50%;
+      background: radial-gradient(closest-side, rgba(255,255,255,.22), rgba(255,255,255,0));
+    }
+    #tour-glow-tint { position: absolute; inset: 0; border-radius: 50%; }
+    .tour-label {
+      position: absolute; left: 0; right: 0; top: 800px; text-align: center;
+      font-weight: 900; letter-spacing: -0.03em; font-size: 72px; line-height: 1;
+    }
+    .tour-sub { display: block; margin-top: 18px; font-size: 40px; font-weight: 700; color: var(--quiet); letter-spacing: -0.01em; }
+    #tour-wheel {
+      position: absolute; left: 0; right: 0; top: 200px; text-align: center;
+      color: var(--quiet); font-weight: 700; font-size: 40px; letter-spacing: 0.02em;
+    }
+  </style>
+  <div id="root" data-composition-id="tour" data-width="1920" data-height="1080">
+    <div id="tour-glow"></div>
+    <div id="tour-wheel" class="clip" data-start="0" data-duration="9.5" data-track-index="1">Turn the wheel.</div>
+    <div id="tour-bar" class="clip" data-start="0" data-duration="9.5" data-track-index="2">
+      <img class="tour-led" src="assets/screens/off.svg" alt="" />
+      <img id="tour-s1" class="tour-led clip" data-start="0" data-duration="0.6" data-track-index="3" src="assets/screens/week.svg" alt="Week" />
+      <img id="tour-s2" class="tour-led clip" data-start="0.6" data-duration="1.7" data-track-index="3" src="assets/screens/weeks.svg" alt="12 weeks: 15 KM weekly average" />
+      <img id="tour-s3" class="tour-led clip" data-start="2.3" data-duration="1.7" data-track-index="3" src="assets/screens/month.svg" alt="Month" />
+      <img id="tour-s4" class="tour-led clip" data-start="4.0" data-duration="1.7" data-track-index="3" src="assets/screens/year.svg" alt="Year" />
+      <img id="tour-s5" class="tour-led clip" data-start="5.7" data-duration="1.7" data-track-index="3" src="assets/screens/streak.svg" alt="Streak" />
+      <img id="tour-s6" class="tour-led clip" data-start="7.4" data-duration="1.0" data-track-index="3" src="assets/screens/last-distance.svg" alt="Last run: distance" />
+      <img id="tour-s7" class="tour-led clip" data-start="8.4" data-duration="1.1" data-track-index="3" src="assets/screens/last-records.svg" alt="Last run: personal records" />
+    </div>
+    <div id="tour-l1" class="tour-label clip" data-start="0" data-duration="0.6" data-track-index="4" style="color: var(--week)">This week</div>
+    <div id="tour-l2" class="tour-label clip" data-start="0.6" data-duration="1.7" data-track-index="4" style="color: var(--trend)">12 weeks<span class="tour-sub">your weekly average</span></div>
+    <div id="tour-l3" class="tour-label clip" data-start="2.3" data-duration="1.7" data-track-index="4" style="color: var(--month)">This month<span class="tour-sub">distance, climbing, time</span></div>
+    <div id="tour-l4" class="tour-label clip" data-start="4.0" data-duration="1.7" data-track-index="4" style="color: var(--year)">This year<span class="tour-sub">month by month</span></div>
+    <div id="tour-l5" class="tour-label clip" data-start="5.7" data-duration="1.7" data-track-index="4" style="color: var(--streak)">Your streak<span class="tour-sub">weeks in a row</span></div>
+    <div id="tour-l6" class="tour-label clip" data-start="7.4" data-duration="2.1" data-track-index="4" style="color: var(--last)">Your last run<span class="tour-sub">PRs and kudos</span></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const steps = [
+      [0, "#tour-l1", "255,159,26"],
+      [0.6, "#tour-l2", "168,123,255"],
+      [2.3, "#tour-l3", "48,200,255"],
+      [4.0, "#tour-l4", "255,200,61"],
+      [5.7, "#tour-l5", "64,255,112"],
+      [7.4, "#tour-l6", "255,90,140"],
+    ];
+    steps.forEach(([at, label, rgb], i) => {
+      // The glow behind the bar floods to the new screen's colour.
+      tl.to("#tour-glow", {
+        background: `radial-gradient(closest-side, rgba(${rgb},.16), rgba(${rgb},0))`,
+        duration: i === 0 ? 0.01 : 0.4,
+        ease: "power2.inOut",
+      }, at);
+      if (i > 0) {
+        tl.fromTo(label, { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.18, ease: "power4.out" }, at);
+        // The screen arrives a touch bright, as the matrix redraws.
+        tl.fromTo(`#tour-s${i + 1}`, { filter: "brightness(1.6)" }, { filter: "brightness(1)", duration: 0.3, ease: "power2.out" }, at);
+      }
+    });
+    tl.fromTo("#tour-s7", { filter: "brightness(1.6)" }, { filter: "brightness(1)", duration: 0.3, ease: "power2.out" }, 8.4);
+    tl.fromTo("#tour-wheel", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power4.out" }, 0.1);
+    window.__timelines = window.__timelines || {};
+    window.__timelines["tour"] = tl;
+  </script>
+</template>

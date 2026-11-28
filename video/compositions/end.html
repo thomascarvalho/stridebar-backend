@@ -1,0 +1,46 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; background: var(--ground); font-family: Inter, sans-serif; overflow: hidden; }
+    #end-bar {
+      position: absolute; left: 140px; top: 352px; width: 1640px; height: 376px; border-radius: 40px;
+      background: linear-gradient(180deg, #121212 0%, #050505 55%, #0b0b0b 100%);
+      box-shadow: 0 0 0 10px #f7f7f8, 0 0 0 11px #d9dade, 0 50px 90px -30px rgba(0,0,0,.35);
+    }
+    .end-led { position: absolute; left: 20px; top: 8px; width: 1600px; height: 355.6px; }
+    #end-lockup { position: absolute; left: 0; right: 0; top: 330px; height: 220px; display: flex; align-items: center; justify-content: center; gap: 44px; }
+    #end-icon { width: 220px; height: 220px; border-radius: 50px; }
+    #end-name { font-weight: 900; font-size: 150px; letter-spacing: -0.045em; color: var(--ink); line-height: 1; }
+    #end-tag { position: absolute; left: 0; right: 0; top: 600px; text-align: center; font-weight: 700; font-size: 50px; letter-spacing: -0.015em; color: var(--quiet); }
+    #end-cta {
+      position: absolute; left: 50%; top: 715px; width: 560px; margin-left: -280px; height: 104px; border-radius: 52px;
+      background: var(--ink); color: #fff; font-weight: 800; font-size: 50px; letter-spacing: -0.015em;
+      display: flex; align-items: center; justify-content: center;
+    }
+    #end-fine { position: absolute; left: 0; right: 0; top: 880px; text-align: center; font-weight: 600; font-size: 30px; color: var(--quiet); }
+  </style>
+  <div id="root" data-composition-id="end" data-width="1920" data-height="1080">
+    <div id="end-bar" class="clip" data-start="0" data-duration="1.2" data-track-index="1">
+      <img class="end-led" src="assets/screens/off.svg" alt="" />
+      <img id="end-week" class="end-led" src="assets/screens/last-kudos.svg" alt="" />
+    </div>
+    <div id="end-lockup" class="clip" data-start="0.6" data-duration="4.4" data-track-index="2">
+      <img id="end-icon" src="assets/icon-512.png" alt="The Stride Bar icon: four coloured bars" />
+      <div id="end-name">Stride Bar</div>
+    </div>
+    <div id="end-tag" class="clip" data-start="0.6" data-duration="4.4" data-track-index="3">Your Strava stats on the BUSY Bar.</div>
+    <div id="end-cta" class="clip" data-start="0.6" data-duration="4.4" data-track-index="4">stridebar.app</div>
+    <div id="end-fine" class="clip" data-start="0.6" data-duration="4.4" data-track-index="5">Compatible with Strava</div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    // The bar folds away into the icon's place: it shrinks and fades as the mark lands.
+    tl.fromTo("#end-bar", { scale: 1, opacity: 1 }, { scale: 0.13, x: -470, y: -100, opacity: 0, duration: 0.75, ease: "power3.in" }, 0.2);
+    tl.fromTo("#end-icon", { scale: 0.6, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.6, ease: "back.out(1.4)" }, 0.75);
+    tl.fromTo("#end-name", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.55, ease: "power3.out" }, 1.0);
+    tl.fromTo("#end-tag", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power4.out" }, 1.5);
+    tl.fromTo("#end-cta", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.5, ease: "expo.out" }, 1.8);
+    tl.fromTo("#end-fine", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power2.out" }, 2.1);
+    window.__timelines = window.__timelines || {};
+    window.__timelines["end"] = tl;
+  </script>
+</template>

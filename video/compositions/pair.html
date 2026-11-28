@@ -1,0 +1,72 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; background: var(--ground); font-family: Inter, sans-serif; overflow: hidden; }
+    #pair-bar { position: absolute; left: 140px; top: 352px; width: 1640px; height: 376px; }
+    #pair-chrome {
+      position: absolute; inset: 0; border-radius: 40px;
+      background: linear-gradient(180deg, #121212 0%, #050505 55%, #0b0b0b 100%);
+      box-shadow: 0 0 0 10px #f7f7f8, 0 0 0 11px #d9dade, 0 50px 90px -30px rgba(0,0,0,.35);
+    }
+    .pair-led { position: absolute; left: 20px; top: 8px; width: 1600px; height: 355.6px; }
+    #pair-title {
+      position: absolute; left: 90px; top: 150px; width: 1100px;
+      color: var(--ink); font-weight: 900; letter-spacing: -0.035em; font-size: 84px; line-height: 1.02;
+    }
+    .pair-step {
+      position: absolute; left: 90px; top: 800px; width: 1100px;
+      font-weight: 700; font-size: 44px; letter-spacing: -0.015em; color: var(--quiet);
+    }
+    .pair-step b { color: var(--ink); font-weight: 900; }
+    #pair-phone {
+      position: absolute; left: 1330px; top: 110px; width: 424px; height: 890px; border-radius: 58px;
+      background: #1b1c1f; box-shadow: 0 0 0 3px #2c2d31, 0 50px 90px -30px rgba(0,0,0,.45);
+    }
+    #pair-screen { position: absolute; left: 12px; top: 12px; width: 400px; height: 866px; border-radius: 46px; overflow: hidden; background: #111; }
+    .pair-shot { position: absolute; left: 0; top: 0; width: 400px; height: 865.6px; }
+    #pair-press { position: absolute; left: 34.9px; top: 511px; width: 330.3px; height: 52.4px; border-radius: 10px; background: #000; }
+  </style>
+  <div id="root" data-composition-id="pair" data-width="1920" data-height="1080">
+    <h1 id="pair-title" class="clip" data-start="0" data-duration="7.5" data-track-index="1">Paired in thirty seconds.</h1>
+    <div id="pair-bar" class="clip" data-start="0" data-duration="7.5" data-track-index="2">
+      <div id="pair-chrome"></div>
+      <img class="pair-led" src="assets/screens/off.svg" alt="" />
+      <img id="pair-s1" class="pair-led clip" data-start="0" data-duration="4.6" data-track-index="3" src="assets/screens/pairing-code.svg" alt="The bar shows the code K7F29Q" />
+      <img id="pair-s2" class="pair-led clip" data-start="4.6" data-duration="1.7" data-track-index="3" src="assets/screens/hello.svg" alt="The bar says HI ALEX!" />
+      <img id="pair-s3" class="pair-led clip" data-start="6.3" data-duration="1.2" data-track-index="3" src="assets/screens/week.svg" alt="The week screen" />
+    </div>
+    <div id="pair-t1" class="pair-step clip" data-start="0" data-duration="2.1" data-track-index="4"><b>1.</b> The bar shows a code.</div>
+    <div id="pair-t2" class="pair-step clip" data-start="2.1" data-duration="2.5" data-track-index="4"><b>2.</b> Type it on stridebar.app, connect Strava.</div>
+    <div id="pair-t3" class="pair-step clip" data-start="4.6" data-duration="2.9" data-track-index="4"><b>3.</b> Your bar says hello. That's it.</div>
+    <div id="pair-phone" class="clip" data-start="0" data-duration="7.5" data-track-index="5">
+      <div id="pair-screen">
+        <img class="pair-shot" src="assets/site-phone.png" alt="stridebar.app on a phone: the code field and Continue" />
+        <img id="pair-typed" class="pair-shot" src="assets/site-phone-typed.png" alt="The code K7F29Q typed in the field" />
+        <div id="pair-press"></div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    // The bar steps aside to make room for the phone: from the tour's place to the left.
+    tl.fromTo("#pair-bar", { x: 0, y: 0, scale: 1 }, { x: -340, y: 40, scale: 0.64, duration: 0.7, ease: "power2.inOut" }, 0.05);
+    tl.fromTo("#pair-title", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.18, ease: "power4.out" }, 0.45);
+    tl.fromTo("#pair-phone", { y: 700 }, { y: 0, duration: 0.75, ease: "expo.out" }, 0.55);
+    // Steps under the bar: blur in.
+    [["#pair-t1", 0.6], ["#pair-t2", 2.1], ["#pair-t3", 4.6]].forEach(([s, t]) =>
+      tl.fromTo(s, { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.18, ease: "power4.out" }, t),
+    );
+    // The code is typed, a letter at a time: the typed capture is uncovered across the field.
+    tl.fromTo("#pair-typed", { clipPath: "inset(431px 280px 371px 34.9px)" }, { clipPath: "inset(431px 108px 371px 34.9px)", duration: 1.0, ease: "steps(6)" }, 2.6);
+    // Continue is tapped.
+    tl.fromTo("#pair-press", { opacity: 0 }, { opacity: 0.28, duration: 0.08, ease: "power1.out" }, 4.05);
+    tl.to("#pair-press", { opacity: 0, duration: 0.2, ease: "power1.out" }, 4.18);
+    // The bar says hello: it arrives bright.
+    tl.fromTo("#pair-s2", { filter: "brightness(1.7)" }, { filter: "brightness(1)", duration: 0.4, ease: "power2.out" }, 4.6);
+    // The phone leaves, the bar comes back to the middle with the stats.
+    tl.to("#pair-phone", { y: 1150, duration: 0.45, ease: "power3.in" }, 6.1);
+    tl.to(["#pair-title", "#pair-t3"], { opacity: 0, filter: "blur(8px)", duration: 0.18, ease: "power3.in" }, 7.15);
+    tl.to("#pair-bar", { x: 0, y: 0, scale: 1, duration: 0.7, ease: "power2.inOut" }, 6.35);
+    window.__timelines = window.__timelines || {};
+    window.__timelines["pair"] = tl;
+  </script>
+</template>
