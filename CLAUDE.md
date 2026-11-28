@@ -13,7 +13,8 @@ pnpm test           # vitest
 pnpm check          # tsc --noEmit
 pnpm lint           # biome lint
 pnpm fmt            # biome format --write
-pnpm db:migrate     # apply migrations to the local D1; add --remote for production
+pnpm db:migrate     # apply migrations to the local D1
+pnpm db:migrate:remote  # apply them to the production D1
 ```
 
 Run `pnpm check && pnpm lint && pnpm test` before every commit. Commits follow Conventional Commits.

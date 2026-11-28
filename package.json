@@ -10,7 +10,8 @@
     "lint": "biome lint .",
     "fmt": "biome format --write .",
     "db:migrate": "wrangler d1 migrations apply stridebar --local",
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "db:migrate:remote": "wrangler d1 migrations apply stridebar --remote"
   },
   "packageManager": "pnpm@10.34.9",
   "dependencies": {
