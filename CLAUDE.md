@@ -1,6 +1,6 @@
 # Stride Bar backend
 
-The backend of Stride Bar, a BUSY Bar app that shows a runner's or a rider's Strava stats. It pairs a bar with a Strava account the way a TV pairs with a code, holds the Strava OAuth client secret and the athletes' tokens, and serves each bar a JSON summary of a few hundred bytes. It is the only place those secrets exist. Private repository.
+The backend of Stride Bar, a BUSY Bar app that shows a runner's or a rider's Strava stats. It pairs a bar with a Strava account the way a TV pairs with a code, holds the Strava OAuth client secret and the athletes' tokens, and serves each bar a JSON summary of a few hundred bytes. It is the only place those secrets exist, and only as Worker secrets: none is in this repository, which is public (MIT, like the app). Keep it that way: secrets go in `wrangler secret put`, `.dev.vars` or `.env.webhook`, all git-ignored, and tests use made-up values.
 
 Runs on Cloudflare Workers, at https://stridebar.app (a domain on Cloudflare, the Worker its custom domain), and still at https://stridebar.carvalho-thomas.workers.dev for bars on releases before 0.2.2, with D1 for storage and a Cron Trigger for cleanup.
 
@@ -25,7 +25,7 @@ Run `pnpm check && pnpm lint && pnpm test` before every commit. Commits follow C
 - `src/index.ts`: the Worker: `fetch` (router) and `scheduled` (cleanup).
 - `src/routes/`: `pair.ts` (bar pairing), `bar.ts` (summary, unlink), `web.ts` (phone pages), `strava_oauth.ts`, `webhook.ts`.
 - `src/strava/`: `client.ts` (fetch, token refresh, rate-limit headers), `summary.ts` (pure: activities and stats → summary).
-- `src/store/`: `db.ts` (typed D1 access), `crypto.ts` (AES-GCM, SHA-256, random tokens).
+- `src/store/`: `db.ts` (typed D1 access), `crypto.ts` (AES-GCM, SHA-256, random tokens), `tokens.ts` (an access token, refreshed when about to expire), `forget.ts` (revoke and delete).
 - `src/web/`: HTML templates and the texts, in English only.
 - `migrations/`: D1 schema. `public/`: served as static assets before the Worker (favicon, our icon, the official Strava artwork as unmodified PNGs). `scripts/subscribe-webhook.ts`: the webhook subscription. `test/`.
 
@@ -55,7 +55,7 @@ On a Strava 429 or failure, the last cached summary is served however old (the h
 
 ## Webhook and branding
 
-- `GET /strava/webhook` echoes `hub.challenge` when `hub.verify_token` matches `STRAVA_WEBHOOK_VERIFY_TOKEN` (compared in constant time). `POST /strava/webhook` answers 200 at once and does its work in `waitUntil`: an activity event drops the athlete's cached summaries, `updates.authorized == "false"` forgets the athlete. Strava does not sign events: once `STRAVA_WEBHOOK_SUBSCRIPTION_ID` is set, events of any other subscription are dropped.
+- `GET /strava/webhook` echoes `hub.challenge` when `hub.verify_token` matches `STRAVA_WEBHOOK_VERIFY_TOKEN` (compared in constant time). `POST /strava/webhook` answers 200 at once and does its work in `waitUntil`: an activity event drops the athlete's cached summaries, `updates.authorized == "false"` is only a hint: Strava does not sign events and athlete ids are public, so anyone could post one. `forgetIfRevoked()` forgets the athlete only once Strava refuses their token (`GET /athlete` answers 401, or the refresh is refused); if Strava cannot say, the athlete is kept and the next summary's 401 forgets them. One check per athlete every 15 minutes, however many events arrive; unknown athletes cost no call. Once `STRAVA_WEBHOOK_SUBSCRIPTION_ID` is set, events of any other subscription are dropped too.
 - `pnpm webhook create | list | delete <id>` (reads `.env.webhook`, git-ignored). `create` needs the Worker deployed with the verify token, since Strava checks the callback first.
 - Brand rules: our name and icon come first on every page; the official "Connect with Strava" button and "Powered by Strava" logo (black, or white in dark mode, through `<picture>`), unmodified, never bigger than ours. "Strava" never appears in our app's name or icon.
 - `/privacy` (`src/web/privacy.ts`): required for Strava's review. Keep it true to what the code does.
