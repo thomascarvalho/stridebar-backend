@@ -16,6 +16,8 @@ pnpm fmt            # biome format --write
 pnpm db:migrate     # apply migrations to the local D1
 pnpm db:migrate:remote  # apply them to the production D1
 pnpm run deploy     # wrangler deploy (`pnpm deploy` is a pnpm command of its own)
+pnpm wrangler d1 execute stridebar --remote --json --command "SELECT athlete_id, enc_tokens FROM athletes LIMIT 3" | node scripts/check-enc-key.mjs
+                    # checks production's TOKEN_ENC_KEY is not the tests' key (prints a verdict, never a token)
 ```
 
 Run `pnpm check && pnpm lint && pnpm test` before every commit. Commits follow Conventional Commits.
