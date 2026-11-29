@@ -4,10 +4,41 @@
 
 import { Hono } from "hono";
 import type { Env } from "../env.ts";
+import { isFailure, stillAuthorized } from "../strava/client.ts";
 import { sameSecret } from "../store/crypto.ts";
-import { dropSummaries, forgetAthlete } from "../store/db.ts";
+import { dropSummaries, forgetAthlete, getAthlete, hit } from "../store/db.ts";
+import { accessToken } from "../store/tokens.ts";
 
 export const webhook = new Hono<{ Bindings: Env }>();
+
+/** One check with Strava per athlete in this window, however many revocation events arrive. */
+export const REVOKE_CHECK_WINDOW_MS = 15 * 60_000;
+
+/**
+ * Strava does not sign its events, and athlete ids are public: anyone could post a revocation for
+ * someone else. So the event is only a hint. The athlete is forgotten once Strava itself refuses
+ * their token. If Strava cannot say (down, rate-limited), they are kept: a real revocation then
+ * shows up at the next summary, whose 401 forgets them all the same.
+ */
+export async function forgetIfRevoked(env: Env, athleteId: number, now: number): Promise<void> {
+  if ((await getAthlete(env.DB, athleteId)) === null) return;
+  const window = Math.floor(now / REVOKE_CHECK_WINDOW_MS);
+  if ((await hit(env.DB, `revoke-check:${athleteId}:${window}`, (window + 1) * REVOKE_CHECK_WINDOW_MS)) > 1) {
+    console.info(`webhook: athlete ${athleteId} already checked in this window, kept`);
+    return;
+  }
+
+  const token = await accessToken(env, athleteId, now);
+  const verdict = isFailure(token) ? token : await stillAuthorized(token);
+  if (verdict === true) {
+    console.info(`webhook: athlete ${athleteId} still authorized on Strava, event ignored`);
+  } else if (verdict.type === "revoked") {
+    console.info(`webhook: athlete ${athleteId} revoked the app, forgotten`);
+    await forgetAthlete(env.DB, athleteId);
+  } else {
+    console.info(`webhook: athlete ${athleteId} not checked (${verdict.type}), kept`);
+  }
+}
 
 /** The subscription check: echo the challenge if the verify token is ours. */
 webhook.get("/strava/webhook", async (c) => {
@@ -48,8 +79,11 @@ webhook.post("/strava/webhook", async (c) => {
 
   const athleteId = event.owner_id;
   if (event.object_type === "athlete" && event.updates?.authorized === "false") {
-    console.info(`webhook: athlete ${athleteId} revoked the app, forgotten`);
-    c.executionCtx.waitUntil(forgetAthlete(c.env.DB, athleteId));
+    c.executionCtx.waitUntil(
+      forgetIfRevoked(c.env, athleteId, Date.now()).catch(() =>
+        console.error(`webhook: athlete ${athleteId}, revocation not checked`),
+      ),
+    );
   } else if (event.object_type === "activity") {
     c.executionCtx.waitUntil(dropSummaries(c.env.DB, athleteId));
   }

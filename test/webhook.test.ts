@@ -1,5 +1,5 @@
 import { env, exports } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { sameSecret, sealTokens, sha256Hex } from "../src/store/crypto.ts";
 
 const BASE = "https://stridebar.test";
@@ -36,6 +36,20 @@ async function athleteWithBar() {
   ]);
   return { athleteId, token: device_token };
 }
+
+/** A fake Strava answering the profile call with `status`; returns the paths it was asked for. */
+function strava(status: number) {
+  const seen: string[] = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    seen.push(url.pathname);
+    if (url.pathname === "/api/v3/athlete") return new Response(status === 200 ? "{}" : "no", { status });
+    return new Response("unexpected", { status: 404 });
+  });
+  return seen;
+}
+
+afterEach(() => vi.restoreAllMocks());
 
 const count = async (sql: string, id: number) => (await env.DB.prepare(sql).bind(id).first<{ n: number }>())?.n;
 /** Lets the work the Worker left for after its answer finish. */
@@ -89,24 +103,48 @@ describe("POST /strava/webhook", () => {
     }
   });
 
-  it("forgets an athlete who revoked the app, and their bars get 401", async () => {
+  const revocation = (athleteId: number) =>
+    event(athleteId, {
+      object_type: "athlete",
+      object_id: athleteId,
+      aspect_type: "update",
+      updates: { authorized: "false" },
+    });
+
+  it("forgets an athlete who revoked the app once Strava refuses their token, and their bars get 401", async () => {
     const { athleteId, token } = await athleteWithBar();
-    expect(
-      (
-        await post(
-          event(athleteId, {
-            object_type: "athlete",
-            object_id: athleteId,
-            aspect_type: "update",
-            updates: { authorized: "false" },
-          }),
-        )
-      ).status,
-    ).toBe(200);
+    const seen = strava(401);
+    expect((await post(revocation(athleteId))).status).toBe(200);
     await settle();
+    expect(seen).toEqual(["/api/v3/athlete"]);
     expect(await count("SELECT COUNT(*) AS n FROM athletes WHERE athlete_id = ?1", athleteId)).toBe(0);
     expect(await count("SELECT COUNT(*) AS n FROM devices WHERE athlete_id = ?1", athleteId)).toBe(0);
     expect((await call("/bar/summary", { headers: { Authorization: `Bearer ${token}` } })).status).toBe(401);
+  });
+
+  it("keeps an athlete when a revocation is forged: Strava still accepts their token", async () => {
+    const { athleteId } = await athleteWithBar();
+    strava(200);
+    expect((await post(revocation(athleteId))).status).toBe(200);
+    await settle();
+    expect(await count("SELECT COUNT(*) AS n FROM athletes WHERE athlete_id = ?1", athleteId)).toBe(1);
+    expect(await count("SELECT COUNT(*) AS n FROM devices WHERE athlete_id = ?1", athleteId)).toBe(1);
+  });
+
+  it("keeps an athlete when Strava cannot say, and asks Strava once per window however many events come", async () => {
+    const { athleteId } = await athleteWithBar();
+    const seen = strava(503);
+    for (let i = 0; i < 3; i++) expect((await post(revocation(athleteId))).status).toBe(200);
+    await settle();
+    expect(seen).toEqual(["/api/v3/athlete"]);
+    expect(await count("SELECT COUNT(*) AS n FROM athletes WHERE athlete_id = ?1", athleteId)).toBe(1);
+  });
+
+  it("does not ask Strava about an athlete it does not know", async () => {
+    const seen = strava(401);
+    expect((await post(revocation(987_654_321))).status).toBe(200);
+    await settle();
+    expect(seen).toEqual([]);
   });
 
   it("ignores another athlete update, an event of another subscription and garbage, with a 200 every time", async () => {

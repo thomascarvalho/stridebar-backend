@@ -67,6 +67,25 @@ export async function refreshTokens(
   return { accessToken: body.access_token, refreshToken: body.refresh_token, expiresAt: body.expires_at * 1000 };
 }
 
+/**
+ * Asks Strava whether the access token still works, with the cheapest call there is (the athlete's
+ * own profile). True if it does; "revoked" if Strava refuses it, which is what a revoked app gets.
+ */
+export async function stillAuthorized(accessToken: string): Promise<true | StravaFailure> {
+  let res: Response;
+  try {
+    res = await fetch(`${API}/athlete`, {
+      headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" },
+    });
+  } catch {
+    return { type: "failed", status: 0 };
+  }
+  if (res.status === 429) return { type: "rate_limited" };
+  if (res.status === 401) return { type: "revoked" };
+  if (!res.ok) return { type: "failed", status: res.status };
+  return true;
+}
+
 /** Strava's usage against its limits, from the X-RateLimit headers, for the logs: "15min/day". */
 export function rateUsage(res: Response): string | null {
   const usage = res.headers.get("X-ReadRateLimit-Usage") ?? res.headers.get("X-RateLimit-Usage");

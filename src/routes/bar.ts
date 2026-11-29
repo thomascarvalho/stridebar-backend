@@ -2,14 +2,7 @@
 
 import { Hono } from "hono";
 import type { Env } from "../env.ts";
-import {
-  activitiesAfter,
-  activitiesBefore,
-  isFailure,
-  REFRESH_MARGIN_MS,
-  refreshTokens,
-  type StravaFailure,
-} from "../strava/client.ts";
+import { activitiesAfter, activitiesBefore, isFailure, type StravaFailure } from "../strava/client.ts";
 import {
   athleteOffset,
   buildSummary,
@@ -19,18 +12,9 @@ import {
   type StravaActivity,
   windowStart,
 } from "../strava/summary.ts";
-import { openTokens, sealTokens } from "../store/crypto.ts";
-import {
-  cachedSummary,
-  deleteDevice,
-  deviceLink,
-  forgetAthlete,
-  getAthlete,
-  storeSummary,
-  touchDevice,
-  updateTokens,
-} from "../store/db.ts";
+import { cachedSummary, deleteDevice, deviceLink, forgetAthlete, storeSummary, touchDevice } from "../store/db.ts";
 import { revokeAndForget } from "../store/forget.ts";
+import { accessToken } from "../store/tokens.ts";
 import { bearerHash } from "./pair.ts";
 
 /** A summary is served from the cache this long; the webhook drops it sooner when an activity changes. */
@@ -38,39 +22,6 @@ export const SUMMARY_TTL_MS = 15 * 60_000;
 const DAY_MS = 86_400_000;
 
 export const bar = new Hono<{ Bindings: Env }>();
-
-/** An access token that is good for a few more minutes, refreshed (and stored) if needed. */
-async function accessToken(env: Env, athleteId: number, now: number): Promise<string | StravaFailure> {
-  const { STRAVA_CLIENT_ID: clientId, STRAVA_CLIENT_SECRET: secret, TOKEN_ENC_KEY: key } = env;
-  if (!clientId || !secret || !key) return { type: "failed", status: 0 };
-
-  const athlete = await getAthlete(env.DB, athleteId);
-  if (athlete === null) return { type: "revoked" };
-  const tokens = await openTokens(athlete.encTokens, athleteId, key);
-  if (athlete.expiresAt - now > REFRESH_MARGIN_MS) return tokens.access_token;
-
-  const refreshed = await refreshTokens(clientId, secret, tokens.refresh_token);
-  if (isFailure(refreshed)) {
-    if (refreshed.type !== "revoked") return refreshed;
-    // Another request may have refreshed first, which made this refresh token stale.
-    const again = await getAthlete(env.DB, athleteId);
-    if (again !== null && again.version !== athlete.version)
-      return (await openTokens(again.encTokens, athleteId, key)).access_token;
-    return refreshed;
-  }
-
-  const sealed = await sealTokens(
-    { access_token: refreshed.accessToken, refresh_token: refreshed.refreshToken },
-    athleteId,
-    key,
-  );
-  if (!(await updateTokens(env.DB, athleteId, athlete.version, sealed, refreshed.expiresAt))) {
-    // Someone else stored newer tokens meanwhile; ours are valid too, but theirs are the ones kept.
-    const winner = await getAthlete(env.DB, athleteId);
-    if (winner !== null) return (await openTokens(winner.encTokens, athleteId, key)).access_token;
-  }
-  return refreshed.accessToken;
-}
 
 /**
  * The summary from Strava: every activity since the start of the 12-week trend or of this year,
