@@ -20,6 +20,6 @@ npm run check     # HyperFrames' checks
 npm run render    # writes ../public/static/stride-bar.mp4
 ```
 
-After a new render, refresh the poster: `ffmpeg -y -ss 2.4 -i ../public/static/stride-bar.mp4 -frames:v 1 -vf scale=1280:-2 -q:v 3 ../public/static/stride-bar-poster.jpg`.
+After a new render, refresh the poster: `ffmpeg -y -ss 3.2 -i ../public/static/stride-bar.mp4 -frames:v 1 -vf scale=1280:-2 -q:v 3 ../public/static/stride-bar-poster.jpg`.
 
 Needs Node 22+ and FFmpeg. Set `DO_NOT_TRACK=1` to keep the HyperFrames CLI from sending telemetry.

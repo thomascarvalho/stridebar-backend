@@ -6,7 +6,7 @@ import { authorizeUrl, isMobile } from "../strava/oauth.ts";
 import { normalizePairCode, oauthState } from "../store/crypto.ts";
 import { createOAuthState, hit, livePairCode } from "../store/db.ts";
 import {
-  codeForm,
+  codePage,
   connectPage,
   homePage,
   messagePage,
@@ -63,7 +63,7 @@ web.post("/connect", async (c) => {
   const typed = typeof form.code === "string" ? form.code : "";
   const code = normalizePairCode(typed);
   const live = code === null ? null : await livePairCode(c.env.DB, code, now);
-  if (code === null || live === null) return c.html(page(lang, t, codeForm(t, typed.slice(0, 12), t.badCode)), 400);
+  if (code === null || live === null) return c.html(page(lang, t, codePage(t, typed.slice(0, 12), t.badCode)), 400);
 
   // Single use, and no longer valid than the code it started from.
   const state = oauthState();

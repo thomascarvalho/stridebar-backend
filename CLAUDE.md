@@ -29,7 +29,7 @@ Run `pnpm check && pnpm lint && pnpm test` before every commit. Commits follow C
 - `src/strava/`: `client.ts` (fetch, token refresh, rate-limit headers), `summary.ts` (pure: activities and stats → summary).
 - `src/store/`: `db.ts` (typed D1 access), `crypto.ts` (AES-GCM, SHA-256, random tokens), `tokens.ts` (an access token, refreshed when about to expire), `forget.ts` (revoke and delete).
 - `src/web/`: HTML templates and the texts, in English only.
-- `migrations/`: D1 schema. `public/`: served as static assets before the Worker (favicon, our icon, the official Strava artwork as unmodified PNGs). `scripts/subscribe-webhook.ts`: the webhook subscription. `test/`.
+- `migrations/`: D1 schema. `public/`: served as static assets before the Worker (favicon, our icon, the official Strava artwork as unmodified PNGs, the film and its poster, and `static/screens/`, the bar's screens as LED pictures, copied from `video/assets/screens/`). `scripts/subscribe-webhook.ts`: the webhook subscription. `test/`.
 
 ## Pairing flow
 

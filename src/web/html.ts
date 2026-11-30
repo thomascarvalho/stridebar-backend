@@ -2,11 +2,18 @@
 
 import type { Lang, Texts } from "./i18n.ts";
 
+export const BUSY_URL = "https://busy.app";
+export const APP_REPO = "https://github.com/thomascarvalho/busy-stride-bar";
+export const SERVER_REPO = "https://github.com/thomascarvalho/stridebar-backend";
+
 export function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 }
 
-/** A whole page around `body`, which must already be escaped HTML. */
+/**
+ * A whole page around `body`, which must already be escaped HTML. Every page has the same header
+ * (home, the BUSY Bar, the source) and footer (Powered by Strava, privacy, the source, busy.app).
+ */
 export function page(lang: Lang, t: Texts, body: string, tabTitle: string = t.title): string {
   return `<!doctype html>
 <html lang="${lang}">
@@ -19,78 +26,166 @@ export function page(lang: Lang, t: Texts, body: string, tabTitle: string = t.ti
 <link rel="stylesheet" href="/static/app.css?v=${STYLESHEET_VERSION}">
 </head>
 <body>
+<div class="wrap">
+<header class="top">
+<a class="brand" href="/"><img src="/static/icon-512.png" width="36" height="36" alt="">${escapeHtml(t.title)}</a>
+<nav><a href="${BUSY_URL}">${escapeHtml(t.navBusy)}</a><a href="${APP_REPO}">${escapeHtml(t.navSource)}</a></nav>
+</header>
 <main>
-<header><img src="/static/icon-512.png" width="48" height="48" alt=""><h1>${escapeHtml(t.title)}</h1></header>
 ${body}
 </main>
-<footer>
+<footer class="foot">
 <picture>
 <source srcset="/static/strava/powered-by-strava-white.png" media="(prefers-color-scheme: dark)">
 <img src="/static/strava/powered-by-strava-black.png" width="146" height="15" alt="Powered by Strava">
 </picture>
-<a href="/privacy">${escapeHtml(t.privacy)}</a>
+<nav><a href="/privacy">${escapeHtml(t.privacy)}</a><a href="${APP_REPO}">${escapeHtml(t.footApp)}</a><a href="${SERVER_REPO}">${escapeHtml(t.footServer)}</a><a href="${BUSY_URL}">${escapeHtml(t.footBusy)}</a></nav>
 </footer>
+</div>
 </body>
 </html>`;
 }
 
-export function codeForm(t: Texts, code: string, error: string | null, withIntro = true): string {
-  const intro = withIntro ? t.intro.map((line) => `<p>${escapeHtml(line)}</p>`).join("\n") : "";
-  const alert = error === null ? "" : `<p class="error" role="alert">${escapeHtml(error)}</p>`;
-  return `${intro}
-<form method="post" action="/connect">
+/** The code form, in its card: on the home page, and again when a code was refused. */
+export function codeForm(t: Texts, code: string, error: string | null): string {
+  const alert = error === null ? "" : `\n<p class="error" role="alert">${escapeHtml(error)}</p>`;
+  return `<form class="pair" method="post" action="/connect">
+<h2>${escapeHtml(t.pairTitle)}</h2>
+<p>${escapeHtml(t.pairIntro)}</p>
 <label for="code">${escapeHtml(t.codeLabel)}</label>
-<input id="code" name="code" value="${escapeHtml(code)}" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" inputmode="text" required>
-${alert}
+<input id="code" name="code" value="${escapeHtml(code)}" placeholder="K7F29Q" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" inputmode="text" required>${alert}
 <button type="submit">${escapeHtml(t.continue)}</button>
+<p class="fine">${escapeHtml(t.pairFine)}</p>
 </form>`;
+}
+
+/** A page of its own around the code form, after a refused code. */
+export function codePage(t: Texts, code: string, error: string | null): string {
+  return `<div class="narrow">
+${codeForm(t, code, error)}
+</div>`;
 }
 
 /** The page with the button to Strava: the official "Connect with Strava" artwork, unmodified. */
 export function connectPage(t: Texts, url: string): string {
-  return `<p class="ok">${escapeHtml(t.codeOk)}</p>
+  return `<div class="narrow card">
+<p class="ok">${escapeHtml(t.codeOk)}</p>
 <p>${escapeHtml(t.connectIntro)}</p>
 <a class="strava" href="${escapeHtml(url)}"><img src="/static/strava/connect-with-strava.png" width="237" height="48" alt="${escapeHtml(t.connectButton)}"></a>
-<p class="note">${escapeHtml(t.connectNote)}</p>`;
+<p class="note">${escapeHtml(t.connectNote)}</p>
+</div>`;
 }
 
 /** A result page: a title, a line, and a way back to the code form when there is one. */
 export function messagePage(t: Texts, title: string, line: string, again: string | null): string {
   const link = again === null ? "" : `\n<a class="again" href="${escapeHtml(again)}">${escapeHtml(t.startAgain)}</a>`;
-  return `<h2>${escapeHtml(title)}</h2>
-<p>${escapeHtml(line)}</p>${link}`;
+  return `<div class="narrow card">
+<h2>${escapeHtml(title)}</h2>
+<p>${escapeHtml(line)}</p>${link}
+</div>`;
 }
 
 export const STYLESHEET = `
-:root { color-scheme: light dark; --accent: #2b6cb0; }
+:root {
+  color-scheme: light dark;
+  --ground: #ececee; --card: #ffffff; --ink: #121316; --quiet: #5d616a; --line: #d9dade; --bezel: #070707;
+  --week: #e37f00; --trend: #7a4cf0; --month: #0090cf; --year: #a87a00; --streak: #0b8f3a; --last: #e0336a;
+  --led: #ff9f1a; --error: #c53030;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #0d0e10; --card: #17181b; --ink: #f2f2f4; --quiet: #9a9ea8; --line: #2a2c31;
+    --week: #ff9f1a; --trend: #9b7bff; --month: #2ab4f0; --year: #e0b02a; --streak: #2fcf62; --last: #ff5a8a;
+    --error: #ff6b6b;
+  }
+}
 * { box-sizing: border-box; }
-body { margin: 0; font: 17px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: Canvas; color: CanvasText; }
-main { max-width: 26rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
-h1 { font-size: 1.6rem; margin: 0 0 1rem; }
-label { display: block; font-weight: 600; margin: 1.25rem 0 .4rem; }
-input { width: 100%; font: inherit; font-size: 1.6rem; letter-spacing: .3em; text-transform: uppercase; text-align: center; padding: .6rem; border: 2px solid GrayText; border-radius: .5rem; background: Field; color: FieldText; }
-button { width: 100%; margin-top: 1rem; font: inherit; font-weight: 600; padding: .8rem; border: 0; border-radius: .5rem; background: var(--accent); color: #fff; }
-.error { color: #c53030; font-weight: 600; }
-.ok { font-size: 1.2rem; font-weight: 600; }
-h2 { font-size: 1.3rem; margin: 1rem 0 .5rem; }
-header { display: flex; align-items: center; gap: .75rem; margin-bottom: 1rem; }
-header img { border-radius: .6rem; }
-header h1 { margin: 0; }
-a.strava { display: block; width: fit-content; margin: 1.25rem auto; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 17px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+a { color: inherit; }
+.wrap { max-width: 72rem; margin: 0 auto; padding: 0 1.25rem; }
+
+.top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.25rem 0; }
+.brand { display: flex; align-items: center; gap: .7rem; font-weight: 850; font-size: 1.3rem; letter-spacing: -.02em; text-decoration: none; }
+.brand img { border-radius: .55rem; }
+.top nav { display: flex; gap: 1.25rem; }
+.top nav a { color: var(--quiet); font-weight: 600; font-size: .95rem; text-decoration: none; }
+.top nav a:hover, .brand:hover { color: var(--ink); }
+
+.hero { display: flex; flex-direction: column; gap: 2rem; padding: 1.5rem 0 3rem; }
+.hero h1 { font-size: 2.3rem; line-height: 1.02; letter-spacing: -.045em; font-weight: 900; margin: 0 0 .6rem; }
+.hero h1 em { font-style: normal; color: var(--week); }
+.lede { font-size: 1.05rem; color: var(--quiet); margin: 0; max-width: 34rem; }
+.lede a { color: var(--ink); font-weight: 600; }
+.chips { display: none; flex-wrap: wrap; gap: .5rem; padding: 0; margin: 1.5rem 0 0; list-style: none; }
+.chips li { font-weight: 700; font-size: .9rem; padding: .3rem .75rem; border-radius: 99rem; background: var(--card); border: 1px solid var(--line); }
+.chips li::before { content: ""; display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; margin-right: .45rem; background: currentColor; }
+@media (min-width: 60rem) {
+  .hero { display: grid; grid-template-columns: 1.15fr .85fr; gap: 4rem; align-items: center; padding: 3.5rem 0 4.5rem; }
+  .hero h1 { font-size: 4.6rem; margin-bottom: 1.1rem; }
+  .lede { font-size: 1.2rem; }
+  .chips { display: flex; }
+}
+.c-week { color: var(--week); } .c-weeks { color: var(--trend); } .c-month { color: var(--month); }
+.c-year { color: var(--year); } .c-streak { color: var(--streak); } .c-last-records { color: var(--last); }
+
+.pair, .card { background: var(--card); border: 1px solid var(--line); border-radius: 1.5rem; padding: 1.6rem; box-shadow: 0 30px 60px -35px rgba(0,0,0,.35); }
+.pair h2 { margin: 0 0 .2rem; font-size: 1.35rem; letter-spacing: -.02em; }
+.pair p { margin: 0 0 1.1rem; color: var(--quiet); font-size: .95rem; }
+.pair label { display: block; font-weight: 700; font-size: .85rem; text-transform: uppercase; letter-spacing: .08em; color: var(--quiet); margin-bottom: .5rem; }
+.pair input {
+  width: 100%; font: 700 2.1rem/1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .45em; text-indent: .45em;
+  text-transform: uppercase; text-align: center; padding: 1rem .5rem; border-radius: 1rem; border: 0;
+  background: var(--bezel); color: var(--led); caret-color: var(--led);
+  box-shadow: inset 0 0 0 1px #222, 0 0 0 4px var(--card), 0 0 0 5px var(--line);
+}
+.pair input::placeholder { color: #3a2a12; }
+.pair input:focus { outline: none; box-shadow: inset 0 0 0 1px #333, 0 0 0 4px var(--card), 0 0 0 6px var(--week); }
+.pair button { width: 100%; margin-top: 1rem; font: inherit; font-weight: 800; font-size: 1.1rem; padding: .95rem; border: 0; border-radius: 99rem; background: var(--ink); color: var(--ground); cursor: pointer; }
+.pair .fine { margin: .9rem 0 0; font-size: .85rem; text-align: center; }
+.pair .error { margin: .8rem 0 0; color: var(--error); font-weight: 600; font-size: .95rem; }
+
+.film { margin: 0 0 4.5rem; }
+.film video { display: block; width: 100%; height: auto; border-radius: 1.5rem; background: #000; box-shadow: 0 0 0 8px var(--card), 0 0 0 9px var(--line), 0 40px 80px -40px rgba(0,0,0,.45); }
+
+.title { font-size: 1.9rem; letter-spacing: -.035em; font-weight: 900; line-height: 1.1; margin: 0 0 .5rem; }
+.sub { color: var(--quiet); margin: 0 0 2rem; font-size: 1.1rem; }
+@media (min-width: 48rem) { .title { font-size: 2.6rem; } }
+.how, .screens { padding-bottom: 4.5rem; }
+.steps { display: grid; gap: 1rem; padding: 0; margin: 0; list-style: none; counter-reset: step; }
+.steps li { background: var(--card); border: 1px solid var(--line); border-radius: 1.25rem; padding: 1.4rem; counter-increment: step; }
+.steps li::before { content: counter(step); display: block; font: 900 2.6rem/1 system-ui, sans-serif; letter-spacing: -.04em; margin-bottom: .6rem; }
+.steps li:nth-child(1)::before { color: var(--week); }
+.steps li:nth-child(2)::before { color: var(--trend); }
+.steps li:nth-child(3)::before { color: var(--streak); }
+.steps strong { display: block; font-size: 1.1rem; margin-bottom: .25rem; }
+.steps span { color: var(--quiet); }
+.grid { display: grid; gap: 1.25rem; }
+@media (min-width: 48rem) { .steps { grid-template-columns: repeat(3, 1fr); } .grid { grid-template-columns: repeat(2, 1fr); } }
+.screen { margin: 0; }
+.led { position: relative; aspect-ratio: 720 / 160; background: var(--bezel); border-radius: 1rem; box-shadow: 0 0 0 6px var(--card), 0 0 0 7px var(--line); }
+.led img { position: absolute; inset: 3.2%; width: 93.6%; height: auto; }
+.screen figcaption { padding: 1rem .25rem 0; }
+.screen b { font-size: 1.05rem; }
+.screen figcaption span { display: block; color: var(--quiet); font-size: .95rem; }
+
+.narrow { max-width: 30rem; margin: 1.5rem auto 4rem; }
+.card h2 { margin: 0 0 .5rem; font-size: 1.35rem; letter-spacing: -.02em; }
+.card p { margin: 0 0 1rem; }
+.ok { font-size: 1.2rem; font-weight: 700; color: var(--streak); }
+.note { font-size: .9rem; color: var(--quiet); }
+a.strava { display: block; width: fit-content; margin: 1.5rem auto; }
 a.strava img { display: block; }
-a.again { display: block; text-align: center; margin-top: 1rem; font-weight: 600; padding: .8rem; border-radius: .5rem; text-decoration: none; border: 2px solid var(--accent); color: var(--accent); }
-footer { max-width: 26rem; margin: 0 auto; padding: 0 1rem 2rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; font-size: .9rem; }
-footer a { color: GrayText; }
-.privacy h2 { font-size: 1.05rem; margin-top: 1.5rem; }
-.tagline { font-size: 1.25rem; font-weight: 600; margin-top: 0; }
-.pair { margin: 1.5rem 0; padding: 1rem; border: 2px solid var(--accent); border-radius: .75rem; }
-.pair h2 { margin-top: 0; }
-.steps li { margin: .5rem 0; }
-.screens { width: 100%; height: auto; border-radius: .75rem; margin-top: .5rem; }
-.film { display: block; width: 100%; height: auto; border-radius: .75rem; background: #000; }
-main { max-width: 34rem; }
-.privacy li { margin: .3rem 0; }
-.note { font-size: .9rem; color: GrayText; }
+a.again { display: block; text-align: center; margin-top: 1.25rem; font-weight: 800; padding: .85rem; border-radius: 99rem; text-decoration: none; background: var(--ink); color: var(--ground); }
+
+.prose { max-width: 40rem; margin: 1rem auto 4rem; }
+.prose h1 { font-size: 2.3rem; letter-spacing: -.04em; font-weight: 900; margin: 0 0 .75rem; }
+.prose h2 { font-size: 1.15rem; margin: 2rem 0 .5rem; }
+.prose ul { padding-left: 1.2rem; }
+.prose li { margin: .35rem 0; }
+
+.foot { border-top: 1px solid var(--line); padding: 1.5rem 0 2.5rem; display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: center; justify-content: space-between; font-size: .9rem; color: var(--quiet); }
+.foot nav { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
+.foot a { color: var(--quiet); }
 `;
 
 /**
@@ -121,27 +216,50 @@ export function privacyPage(policy: {
         `<h2>${escapeHtml(section.title)}</h2>\n<ul>${section.lines.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>`,
     )
     .join("\n");
-  return `<div class="privacy">
-<h2>${escapeHtml(policy.title)}</h2>
+  return `<div class="prose privacy">
+<h1>${escapeHtml(policy.title)}</h1>
 <p>${escapeHtml(policy.intro)}</p>
 ${sections}
 <p class="note">${escapeHtml(policy.updated)}</p>
 </div>`;
 }
 
-/** The home page: what Stride Bar is, the code form, how it works and what the bar shows. */
+/** The home page: the promise and the code form, the film, how it works and every screen. */
 export function homePage(t: Texts, code: string): string {
-  const steps = t.how.map((line) => `<li>${escapeHtml(line)}</li>`).join("");
-  return `<p class="tagline">${escapeHtml(t.tagline)}</p>
-<p>${escapeHtml(t.pitch)}</p>
-<video class="film" src="/static/stride-bar.mp4" poster="/static/stride-bar-poster.jpg" width="1920" height="1080" controls muted playsinline preload="none" aria-label="${escapeHtml(t.filmLabel)}"></video>
-<section class="pair">
-<h2>${escapeHtml(t.pairTitle)}</h2>
-${codeForm(t, code, null, false)}
+  const [lead, link, rest] = t.lede;
+  const chips = t.screens.map((s) => `<li class="c-${s.id}">${escapeHtml(s.name)}</li>`).join("");
+  const steps = t.how
+    .map((step) => `<li><strong>${escapeHtml(step.title)}</strong><span>${escapeHtml(step.text)}</span></li>`)
+    .join("\n");
+  const screens = t.screens
+    .map(
+      (s) => `<figure class="screen">
+<div class="led"><img src="/static/screens/off.svg" width="720" height="160" alt=""><img src="/static/screens/${s.id}.svg" width="720" height="160" alt="${escapeHtml(s.alt)}"></div>
+<figcaption><b class="c-${s.id}">${escapeHtml(s.name)}</b><span>${escapeHtml(s.caption)}</span></figcaption>
+</figure>`,
+    )
+    .join("\n");
+  return `<div class="hero">
+<div>
+<h1>${escapeHtml(t.headline[0])} <em>${escapeHtml(t.headline[1])}</em></h1>
+<p class="lede">${escapeHtml(lead)}<a href="${BUSY_URL}">${escapeHtml(link)}</a>${escapeHtml(rest)}</p>
+<ul class="chips">${chips}</ul>
+</div>
+${codeForm(t, code, null)}
+</div>
+<div class="film"><video src="/static/stride-bar.mp4" poster="/static/stride-bar-poster.jpg" width="1920" height="1080" controls muted playsinline preload="none" aria-label="${escapeHtml(t.filmLabel)}"></video></div>
+<section class="how">
+<h2 class="title">${escapeHtml(t.howTitle)}</h2>
+<p class="sub">${escapeHtml(t.howSub)}</p>
+<ol class="steps">
+${steps}
+</ol>
 </section>
-<h2>${escapeHtml(t.howTitle)}</h2>
-<ol class="steps">${steps}</ol>
-<h2>${escapeHtml(t.screensTitle)}</h2>
-<img class="screens" src="/static/screens.svg" width="1200" height="1032" alt="${escapeHtml(t.screensAlt)}">
-<p class="note"><a href="https://github.com/thomascarvalho/busy-stride-bar">${escapeHtml(t.sourceLine)}</a></p>`;
+<section class="screens">
+<h2 class="title">${escapeHtml(t.screensTitle)}</h2>
+<p class="sub">${escapeHtml(t.screensSub)}</p>
+<div class="grid">
+${screens}
+</div>
+</section>`;
 }

@@ -31,7 +31,7 @@ describe("phone pages", () => {
   it("plays the film on the home page, from our own origin, without autoplay", async () => {
     const res = await call("/");
     const html = await res.text();
-    expect(html).toContain('<video class="film"');
+    expect(html).toContain('<div class="film"><video ');
     expect(html).toContain('src="/static/stride-bar.mp4"');
     expect(html).toContain('poster="/static/stride-bar-poster.jpg"');
     expect(html).not.toContain("autoplay");
@@ -51,6 +51,36 @@ describe("phone pages", () => {
     // An old link, or none: served too, but checked again every time.
     expect((await call("/static/app.css")).headers.get("Cache-Control")).toBe("no-cache");
     expect((await call("/static/app.css?v=old")).headers.get("Cache-Control")).toBe("no-cache");
+  });
+
+  it("links every page to the home page, the privacy policy, busy.app and the source", async () => {
+    const pages = [
+      await (await call("/")).text(),
+      await (await call("/privacy")).text(),
+      await (await post("ZZZZZZ")).text(),
+      await (await post(await liveCode())).text(),
+    ];
+    for (const html of pages) {
+      expect(html).toContain('<a class="brand" href="/">');
+      expect(html).toContain('href="/privacy"');
+      expect(html).toContain('href="https://busy.app"');
+      expect(html).toContain('href="https://github.com/thomascarvalho/busy-stride-bar"');
+      expect(html).toContain('href="https://github.com/thomascarvalho/stridebar-backend"');
+    }
+  });
+
+  it("shows every screen of the bar, each with a text for screen readers", async () => {
+    const html = await (await call("/")).text();
+    for (const id of ["week", "weeks", "month", "year", "streak", "last-records"]) {
+      expect(html).toMatch(new RegExp(`<img src="/static/screens/${id}\\.svg" width="720" height="160" alt="[^"]+">`));
+    }
+  });
+
+  it("keeps the code form on a refused code, with what was typed", async () => {
+    const html = await (await post("ab")).text();
+    expect(html).toContain('<form class="pair" method="post" action="/connect">');
+    expect(html).toContain('value="ab"');
+    expect(html).toContain('role="alert"');
   });
 
   it("sends the security headers on every page", async () => {
