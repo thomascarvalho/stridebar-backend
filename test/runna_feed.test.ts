@@ -66,13 +66,54 @@ describe("currentPlan", () => {
     expect((await getPlanCache(env.DB, id))?.expiresAt).toBe(later + PLAN_TTL_MS);
   });
 
-  it("is null and drops the cache on a 404", async () => {
+  it("is null on a 404 and drops the plan, keeping only a mark that the feed is gone", async () => {
     const id = await athleteWithRunna();
     runna(ok);
     await currentPlan(env, id, NOW);
     runna(() => new Response("gone", { status: 404 }));
-    expect(await currentPlan(env, id, NOW + PLAN_TTL_MS + 1)).toBeNull();
-    expect(await getPlanCache(env.DB, id)).toBeNull();
+    const later = NOW + PLAN_TTL_MS + 1;
+    expect(await currentPlan(env, id, later)).toBeNull();
+    const cache = await getPlanCache(env.DB, id);
+    expect(cache?.json).not.toContain("workouts");
+    expect(cache?.etag).toBeNull();
+    expect(cache?.expiresAt).toBe(later + PLAN_TTL_MS);
+  });
+
+  it("reads a gone feed at most once an hour, and gives the plan again once it is back", async () => {
+    for (const status of [403, 404, 410]) {
+      const id = await athleteWithRunna();
+      const gone = runna(() => new Response("gone", { status }));
+      expect(await currentPlan(env, id, NOW)).toBeNull();
+      expect(await currentPlan(env, id, NOW + 60_000)).toBeNull();
+      expect(await currentPlan(env, id, NOW + PLAN_TTL_MS - 1)).toBeNull();
+      expect(gone).toHaveLength(1);
+
+      const back = runna(ok);
+      const plan = await currentPlan(env, id, NOW + PLAN_TTL_MS + 1);
+      expect(plan?.next?.type).toBe("EASY_RUN");
+      expect(back).toHaveLength(1);
+      expect(back[0]?.get("If-None-Match")).toBeNull();
+    }
+  });
+
+  it("reads a failing feed with no plan cached at most once an hour", async () => {
+    for (const bad of [
+      () => new Response("down", { status: 500 }),
+      () => new Response("not a calendar"),
+      () => {
+        throw new Error("network");
+      },
+    ]) {
+      const id = await athleteWithRunna();
+      const calls = runna(bad);
+      expect(await currentPlan(env, id, NOW)).toBeNull();
+      expect(await currentPlan(env, id, NOW + 60_000)).toBeNull();
+      expect(await currentPlan(env, id, NOW + PLAN_TTL_MS - 1)).toBeNull();
+      expect(calls).toHaveLength(1);
+      const again = runna(ok);
+      expect((await currentPlan(env, id, NOW + PLAN_TTL_MS + 1))?.next?.type).toBe("EASY_RUN");
+      expect(again).toHaveLength(1);
+    }
   });
 
   it("serves the stale plan on a 500 or a thrown fetch", async () => {
@@ -91,7 +132,7 @@ describe("currentPlan", () => {
     const id = await athleteWithRunna();
     runna(() => new Response(`${fixture}${"X".repeat(MAX_FEED_BYTES)}`));
     expect(await currentPlan(env, id, NOW)).toBeNull();
-    expect(await getPlanCache(env.DB, id)).toBeNull();
+    expect((await getPlanCache(env.DB, id))?.json).not.toContain("workouts");
   });
 
   it("is null when the sealed URL cannot be opened, and never throws", async () => {

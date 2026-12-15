@@ -110,6 +110,7 @@ export const TEXTS = {
     runnaSaved: "Calendar saved:",
     runnaNext: "Next workout:",
     runnaNoNext: "No upcoming workout in your plan.",
+    runnaNoLongerShared: "Runna no longer shares this calendar. Copy the link again from the Runna app.",
     runnaDelete: "Remove the Runna calendar",
     runnaBadUrl: "This is not a Runna calendar link. It starts with https://cal.runna.com/ and ends with .ics.",
     runnaGone: "Runna does not share this calendar. Copy the link again from the Runna app.",

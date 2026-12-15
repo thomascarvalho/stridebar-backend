@@ -5,6 +5,7 @@ import worker from "../src/index.ts";
 import type { Env } from "../src/env.ts";
 import { base64url, openSecret, randomBytes, sealSecret, sha256Hex } from "../src/store/crypto.ts";
 import { createSession, getPlanCache, storePlanCache } from "../src/store/db.ts";
+import { currentPlan } from "../src/runna/feed.ts";
 import fixture from "./fixtures/runna.ics?raw";
 
 const BASE = "https://stridebar.test";
@@ -121,6 +122,20 @@ describe("GET /settings", () => {
     expect(html.match(/not affiliated with Runna/g)).toHaveLength(1);
     expect(html).toContain("Stride Bar is not affiliated with Runna.");
     expectHtmlHeaders(res, html);
+  });
+});
+
+describe("GET /settings with a feed Runna no longer shares", () => {
+  it("says so, instead of an empty plan", async () => {
+    const { id, cookie } = await signedIn({ runna: FEED });
+    runna(() => new Response("gone", { status: 410 }));
+    expect(await currentPlan(env, id, Date.now())).toBeNull();
+    const res = await call("/settings", { headers: { Cookie: cookie } });
+    const html = await res.text();
+    expect(res.status).toBe(200);
+    expect(html).toContain("Runna no longer shares this calendar. Copy the link again from the Runna app.");
+    expect(html).not.toContain("No upcoming workout in your plan.");
+    expect(html).toContain("/settings/runna/delete");
   });
 });
 

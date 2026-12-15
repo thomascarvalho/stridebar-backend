@@ -1,7 +1,7 @@
 // The athlete's Runna calendar: fetched at most once an hour, cached in D1, shown as a plan in the summary.
 
 import type { Env } from "../env.ts";
-import { deletePlanCache, getPlanCache, getRunnaUrl, storePlanCache } from "../store/db.ts";
+import { getPlanCache, getRunnaUrl, storePlanCache } from "../store/db.ts";
 import { openSecret } from "../store/crypto.ts";
 import { decodeFeed, type Plan, type PlanFeed, parseRunnaFeed, planView } from "./plan.ts";
 
@@ -38,9 +38,30 @@ export async function fetchFeed(url: string, etag: string | null): Promise<FeedR
   }
 }
 
-function view(json: string, now: number): Plan | null {
+/**
+ * What the plan cache holds in place of a plan when there is none to keep, so the feed is still read
+ * at most once an hour: Runna no longer shares the calendar (403, 404, 410), or the feed failed or
+ * could not be read and no plan was cached before. Neither holds a workout.
+ */
+export const GONE_MARK = '{"gone":true}';
+export const FAILED_MARK = '{"failed":true}';
+
+/** What a cached row holds: a plan's feed, a feed Runna no longer shares, or one that failed. */
+export function cachedFeed(json: string): PlanFeed | "gone" | "failed" {
   try {
-    return planView(JSON.parse(json) as PlanFeed, now);
+    const value = JSON.parse(json) as Partial<PlanFeed> & { gone?: boolean };
+    if (value.gone === true) return "gone";
+    return Array.isArray(value.workouts) ? (value as PlanFeed) : "failed";
+  } catch {
+    return "failed";
+  }
+}
+
+function view(json: string, now: number): Plan | null {
+  const feed = cachedFeed(json);
+  if (typeof feed === "string") return null;
+  try {
+    return planView(feed, now);
   } catch {
     return null;
   }
@@ -71,12 +92,13 @@ export async function currentPlan(env: Env, athleteId: number, now: number): Pro
       return null;
     }
 
-    // A feed that fails or cannot be read keeps the cache as it is, for another hour: no retry storm.
+    // A feed that fails or cannot be read keeps the cache as it is, or a mark if there was none, for
+    // another hour: no retry storm.
     const stale = async (outcome: string): Promise<Plan | null> => {
       console.info(`runna: athlete ${athleteId}, ${outcome}`);
-      if (cache === null) return null;
-      await storePlanCache(env.DB, athleteId, cache.json, cache.etag, now + PLAN_TTL_MS);
-      return view(cache.json, now);
+      const json = cache?.json ?? FAILED_MARK;
+      await storePlanCache(env.DB, athleteId, json, cache?.etag ?? null, now + PLAN_TTL_MS);
+      return view(json, now);
     };
 
     const res = await fetchFeed(url, cache?.etag ?? null);
@@ -92,8 +114,9 @@ export async function currentPlan(env: Env, athleteId: number, now: number): Pro
       return view(cache.json, now);
     }
     if (res.type === "gone") {
+      // The plan goes; the mark stays an hour, so a gone feed is not asked again on every summary.
       console.info(`runna: athlete ${athleteId}, feed gone (HTTP ${res.status})`);
-      await deletePlanCache(env.DB, athleteId);
+      await storePlanCache(env.DB, athleteId, GONE_MARK, null, now + PLAN_TTL_MS);
       return null;
     }
     return stale("feed failed");

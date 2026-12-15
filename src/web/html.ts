@@ -128,7 +128,11 @@ export function workoutLine(w: PlanWorkout): string {
  */
 export function settingsPage(
   t: Texts,
-  view: { firstname: string; runna: { hint: string; next: PlanWorkout | null } | null; error: string | null },
+  view: {
+    firstname: string;
+    runna: { hint: string; next: PlanWorkout | null; gone: boolean } | null;
+    error: string | null;
+  },
 ): string {
   const alert = view.error === null ? "" : `\n<p class="error" role="alert">${escapeHtml(view.error)}</p>`;
   const runna =
@@ -142,7 +146,11 @@ ${t.runnaHow.map((step) => `<li>${escapeHtml(step)}</li>`).join("\n")}
 <button type="submit">${escapeHtml(t.runnaSave)}</button>
 </form>`
       : `<p>${escapeHtml(t.runnaSaved)} <code>${escapeHtml(view.runna.hint)}</code></p>
-<p>${escapeHtml(t.runnaNext)} <b>${escapeHtml(view.runna.next === null ? t.runnaNoNext : workoutLine(view.runna.next))}</b></p>${alert}
+${
+  view.runna.gone
+    ? `<p class="error" role="alert">${escapeHtml(t.runnaNoLongerShared)}</p>`
+    : `<p>${escapeHtml(t.runnaNext)} <b>${escapeHtml(view.runna.next === null ? t.runnaNoNext : workoutLine(view.runna.next))}</b></p>`
+}${alert}
 <form method="post" action="/settings/runna/delete">
 <button type="submit" class="quiet">${escapeHtml(t.runnaDelete)}</button>
 </form>`;

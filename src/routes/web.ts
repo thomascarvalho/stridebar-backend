@@ -2,8 +2,8 @@
 
 import { type Context, Hono } from "hono";
 import type { Env } from "../env.ts";
-import { fetchFeed, PLAN_TTL_MS, RUNNA_URL } from "../runna/feed.ts";
-import { type PlanFeed, type PlanWorkout, parseRunnaFeed, planView } from "../runna/plan.ts";
+import { cachedFeed, fetchFeed, PLAN_TTL_MS, RUNNA_URL } from "../runna/feed.ts";
+import { type PlanWorkout, parseRunnaFeed, planView } from "../runna/plan.ts";
 import { authorizeUrl, isMobile } from "../strava/oauth.ts";
 import { normalizePairCode, oauthState, openSecret, sealSecret } from "../store/crypto.ts";
 import {
@@ -137,7 +137,7 @@ async function runnaView(
   env: Env,
   athleteId: number,
   now: number,
-): Promise<{ hint: string; next: PlanWorkout | null } | null> {
+): Promise<{ hint: string; next: PlanWorkout | null; gone: boolean } | null> {
   const sealed = await getRunnaUrl(env.DB, athleteId);
   if (sealed === null) return null;
   let hint = "…";
@@ -150,14 +150,15 @@ async function runnaView(
   }
   let next: PlanWorkout | null = null;
   const cache = await getPlanCache(env.DB, athleteId);
-  if (cache !== null) {
+  const feed = cache === null ? null : cachedFeed(cache.json);
+  if (feed !== null && typeof feed !== "string") {
     try {
-      next = planView(JSON.parse(cache.json) as PlanFeed, now).next;
+      next = planView(feed, now).next;
     } catch {
       next = null;
     }
   }
-  return { hint, next };
+  return { hint, next, gone: feed === "gone" };
 }
 
 web.get("/settings", async (c) => {
