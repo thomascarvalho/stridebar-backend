@@ -388,3 +388,34 @@ export async function deletePlanCache(db: D1Database, athleteId: number): Promis
 export async function expirePlanCache(db: D1Database, athleteId: number): Promise<void> {
   await db.prepare("UPDATE plans SET expires_at = 0 WHERE athlete_id = ?1").bind(athleteId).run();
 }
+
+/** Saves a Runna calendar in one transaction: its plan, its sealed URL, and the summaries dropped. */
+export async function saveRunna(
+  db: D1Database,
+  athleteId: number,
+  sealedUrl: string,
+  feedJson: string,
+  etag: string | null,
+  expiresAt: number,
+): Promise<void> {
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO plans (athlete_id, json, etag, expires_at) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT (athlete_id) DO UPDATE SET json = excluded.json, etag = excluded.etag,
+           expires_at = excluded.expires_at`,
+      )
+      .bind(athleteId, feedJson, etag, expiresAt),
+    db.prepare("UPDATE athletes SET enc_runna_url = ?2 WHERE athlete_id = ?1").bind(athleteId, sealedUrl),
+    db.prepare("DELETE FROM summaries WHERE athlete_id = ?1").bind(athleteId),
+  ]);
+}
+
+/** Forgets a Runna calendar in one transaction: the URL, its plan, and the summaries that showed it. */
+export async function removeRunna(db: D1Database, athleteId: number): Promise<void> {
+  await db.batch([
+    db.prepare("UPDATE athletes SET enc_runna_url = NULL WHERE athlete_id = ?1").bind(athleteId),
+    db.prepare("DELETE FROM plans WHERE athlete_id = ?1").bind(athleteId),
+    db.prepare("DELETE FROM summaries WHERE athlete_id = ?1").bind(athleteId),
+  ]);
+}

@@ -8,15 +8,13 @@ import { authorizeUrl, isMobile } from "../strava/oauth.ts";
 import { normalizePairCode, oauthState, openSecret, sealSecret } from "../store/crypto.ts";
 import {
   createOAuthState,
-  deletePlanCache,
-  dropSummaries,
   getAthlete,
   getPlanCache,
   getRunnaUrl,
   hit,
   livePairCode,
-  setRunnaUrl,
-  storePlanCache,
+  removeRunna,
+  saveRunna,
 } from "../store/db.ts";
 import {
   codePage,
@@ -166,6 +164,9 @@ web.get("/settings", async (c) => {
   return c.html(page(lang, t, settingsPage(t, { firstname: athlete.firstname, runna, error: null })));
 });
 
+/** Runna saves per athlete and hour: each one fetches the feed. */
+export const RUNNA_SAVE_LIMIT_PER_HOUR = 10;
+
 /** Saves the athlete's Runna calendar, once its feed was read and holds a plan. The URL is never logged. */
 web.post("/settings/runna", async (c) => {
   if (!sameOrigin(c)) return c.text("Forbidden", 403);
@@ -181,6 +182,16 @@ web.post("/settings/runna", async (c) => {
   // The page never echoes what was typed: an invalid value is not worth showing, a valid one is a secret.
   const refuse = (error: string) =>
     c.html(page(lang, t, settingsPage(t, { firstname: athlete.firstname, runna: null, error })), 400);
+  // Each save reads Runna's feed: a few an hour are plenty for a person.
+  const hour = Math.floor(now / HOUR_MS);
+  if ((await hit(c.env.DB, `runna:${athlete.id}:${hour}`, (hour + 1) * HOUR_MS)) > RUNNA_SAVE_LIMIT_PER_HOUR) {
+    console.info(`settings: athlete ${athlete.id}, too many Runna saves`);
+    return c.html(
+      page(lang, t, settingsPage(t, { firstname: athlete.firstname, runna: null, error: t.runnaTooMany })),
+      429,
+    );
+  }
+
   const form = await c.req.parseBody();
   const url = typeof form.url === "string" ? form.url.trim() : "";
   if (!RUNNA_URL.test(url)) return refuse(t.runnaBadUrl);
@@ -195,9 +206,8 @@ web.post("/settings/runna", async (c) => {
     console.info(`settings: athlete ${athlete.id}, Runna feed without a plan`);
     return refuse(t.runnaNoPlan);
   }
-  await storePlanCache(c.env.DB, athlete.id, JSON.stringify(feed), res.etag, now + PLAN_TTL_MS);
-  await setRunnaUrl(c.env.DB, athlete.id, await sealSecret(url, athlete.id, key));
-  await dropSummaries(c.env.DB, athlete.id);
+  const sealed = await sealSecret(url, athlete.id, key);
+  await saveRunna(c.env.DB, athlete.id, sealed, JSON.stringify(feed), res.etag, now + PLAN_TTL_MS);
   console.info(`settings: athlete ${athlete.id}, Runna calendar saved`);
   return c.redirect("/settings", 303);
 });
@@ -207,9 +217,7 @@ web.post("/settings/runna/delete", async (c) => {
   if (!sameOrigin(c)) return c.text("Forbidden", 403);
   const athlete = await signedIn(c, Date.now());
   if (athlete === null) return c.redirect("/settings", 303);
-  await setRunnaUrl(c.env.DB, athlete.id, null);
-  await deletePlanCache(c.env.DB, athlete.id);
-  await dropSummaries(c.env.DB, athlete.id);
+  await removeRunna(c.env.DB, athlete.id);
   console.info(`settings: athlete ${athlete.id}, Runna calendar removed`);
   return c.redirect("/settings", 303);
 });

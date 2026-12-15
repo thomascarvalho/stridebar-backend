@@ -113,11 +113,13 @@ describe("GET /settings", () => {
     expect(html).toMatch(/<input[^>]+type="url"[^>]+name="url"/);
     expect(html).toContain("Profile → Connected Apps &#38; Devices → Calendars → Other Calendar, then copy the link.");
     expect((html.match(/<li>/g) ?? []).length).toBeGreaterThanOrEqual(3);
-    expect(html).toContain("Stride Bar reads your upcoming workouts once an hour. It is not affiliated with Runna.");
+    expect(html).toContain("Stride Bar reads your upcoming workouts once an hour.");
     expect(html).toMatch(/<form[^>]+action="\/signout"/);
     expect(html).not.toContain("/settings/runna/delete");
-    // Our name first.
-    expect(html.indexOf("Stride Bar")).toBeLessThan(html.indexOf("Runna"));
+    // "Runna" stays out of our name, and the affiliation line is said once.
+    expect(html).toContain("<title>Stride Bar</title>");
+    expect(html.match(/not affiliated with Runna/g)).toHaveLength(1);
+    expect(html).toContain("Stride Bar is not affiliated with Runna.");
     expectHtmlHeaders(res, html);
   });
 });
@@ -230,6 +232,20 @@ describe("POST /settings/runna", () => {
     expect(html).toContain("…ef.ics");
   });
 
+  it("allows 10 saves an hour per athlete: the 11th gets 429 and makes no fetch", async () => {
+    const { id, cookie } = await signedIn();
+    const seen = runna(() => new Response("Not found", { status: 404 }));
+    for (let i = 0; i < 10; i++) expect((await post("/settings/runna", cookie, { url: FEED })).status).toBe(400);
+    expect(seen).toHaveLength(10);
+    const res = await post("/settings/runna", cookie, { url: FEED });
+    expect(res.status).toBe(429);
+    const html = await res.text();
+    expect(html).toContain("Too many tries");
+    expect(html).toContain('name="url"');
+    expect(seen).toHaveLength(10);
+    expect((await row(id))?.enc_runna_url).toBeNull();
+  });
+
   it("without the encryption key: 503, nothing stored, no fetch", async () => {
     const { id, cookie } = await signedIn();
     const seen = runna(() => new Response(fixture));
@@ -261,6 +277,51 @@ describe("POST /settings/runna/delete", () => {
     expect((await row(id))?.enc_runna_url).toBeNull();
     expect(await getPlanCache(env.DB, id)).toBeNull();
     expect(await summaries(id)).toBe(0);
+  });
+});
+
+describe("one transaction", () => {
+  /** Calls the Worker with a D1 that records the size of each batch. */
+  async function recorded(path: string, cookie: string, form: Record<string, string> = {}) {
+    const batches: number[] = [];
+    const db = new Proxy(env.DB, {
+      get(target, prop) {
+        if (prop === "batch")
+          return (statements: D1PreparedStatement[]) => {
+            batches.push(statements.length);
+            return target.batch(statements);
+          };
+        const value = Reflect.get(target, prop, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const ctx = createExecutionContext();
+    const res = await worker.fetch(
+      new Request(`${BASE}${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded", Cookie: cookie, Origin: BASE },
+        body: new URLSearchParams(form),
+      }),
+      { ...env, DB: db } as Env,
+      ctx,
+    );
+    await waitOnExecutionContext(ctx);
+    return { res, batches };
+  }
+
+  it("saves the plan, the URL and drops the summaries in one batch", async () => {
+    const { cookie } = await signedIn();
+    runna(() => new Response(fixture));
+    const { res, batches } = await recorded("/settings/runna", cookie, { url: FEED });
+    expect(res.status).toBe(303);
+    expect(batches).toEqual([3]);
+  });
+
+  it("removes the URL, the plan and the summaries in one batch", async () => {
+    const { cookie } = await signedIn({ runna: FEED });
+    const { res, batches } = await recorded("/settings/runna/delete", cookie);
+    expect(res.status).toBe(303);
+    expect(batches).toEqual([3]);
   });
 });
 
