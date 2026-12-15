@@ -53,7 +53,7 @@ describe("phone pages", () => {
     expect((await call("/static/app.css?v=old")).headers.get("Cache-Control")).toBe("no-cache");
   });
 
-  it("links every page to the home page, the privacy policy, busy.app and the source", async () => {
+  it("links every page to the home page, the settings, the privacy policy, busy.app and the source", async () => {
     const pages = [
       await (await call("/")).text(),
       await (await call("/privacy")).text(),
@@ -63,6 +63,8 @@ describe("phone pages", () => {
     for (const html of pages) {
       expect(html).toContain('<a class="brand" href="/">');
       expect(html).toContain('href="/privacy"');
+      // The way to sign in and add a Runna plan, from the header and the footer.
+      expect(html.match(/href="\/settings"/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
       expect(html).toContain('href="https://busy.app"');
       expect(html).toContain('href="https://github.com/thomascarvalho/busy-stride-bar"');
       expect(html).toContain('href="https://github.com/thomascarvalho/stridebar-backend"');

@@ -30,7 +30,7 @@ export function page(lang: Lang, t: Texts, body: string, tabTitle: string = t.ti
 <div class="wrap">
 <header class="top">
 <a class="brand" href="/"><img src="/static/icon-512.png" width="36" height="36" alt="">${escapeHtml(t.title)}</a>
-<nav><a href="${BUSY_URL}">${escapeHtml(t.navBusy)}</a><a href="${APP_REPO}">${escapeHtml(t.navSource)}</a></nav>
+<nav><a href="/settings">${escapeHtml(t.settings)}</a><a class="more" href="${BUSY_URL}">${escapeHtml(t.navBusy)}</a><a class="more" href="${APP_REPO}">${escapeHtml(t.navSource)}</a></nav>
 </header>
 <main>
 ${body}
@@ -40,7 +40,7 @@ ${body}
 <source srcset="/static/strava/powered-by-strava-white.png" media="(prefers-color-scheme: dark)">
 <img src="/static/strava/powered-by-strava-black.png" width="146" height="15" alt="Powered by Strava">
 </picture>
-<nav><a href="/privacy">${escapeHtml(t.privacy)}</a><a href="${APP_REPO}">${escapeHtml(t.footApp)}</a><a href="${SERVER_REPO}">${escapeHtml(t.footServer)}</a><a href="${BUSY_URL}">${escapeHtml(t.footBusy)}</a></nav>
+<nav><a href="/settings">${escapeHtml(t.settings)}</a><a href="/privacy">${escapeHtml(t.privacy)}</a><a href="${APP_REPO}">${escapeHtml(t.footApp)}</a><a href="${SERVER_REPO}">${escapeHtml(t.footServer)}</a><a href="${BUSY_URL}">${escapeHtml(t.footBusy)}</a></nav>
 </footer>
 </div>
 </body>
@@ -193,6 +193,8 @@ a { color: inherit; }
 .top nav { display: flex; gap: 1.25rem; }
 .top nav a { color: var(--quiet); font-weight: 600; font-size: .95rem; text-decoration: none; }
 .top nav a:hover, .brand:hover { color: var(--ink); }
+/* On a phone the header keeps Settings only: BUSY Bar and the source are in the footer too. */
+@media (max-width: 34rem) { .top nav a.more { display: none; } }
 
 .hero { display: flex; flex-direction: column; gap: 2rem; padding: 1.5rem 0 3rem; }
 .hero h1 { font-size: 2.3rem; line-height: 1.02; letter-spacing: -.045em; font-weight: 900; margin: 0 0 .6rem; }
