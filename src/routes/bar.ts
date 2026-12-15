@@ -2,6 +2,7 @@
 
 import { Hono } from "hono";
 import type { Env } from "../env.ts";
+import { currentPlan } from "../runna/feed.ts";
 import { activitiesAfter, activitiesBefore, isFailure, type StravaFailure } from "../strava/client.ts";
 import {
   athleteOffset,
@@ -43,7 +44,8 @@ async function fromStrava(env: Env, athleteId: number, sport: Sport, now: number
     if (isFailure(older)) return older;
     all = [...recent, ...older];
   }
-  return JSON.stringify(buildSummary(all, sport, now, athleteOffset(all)));
+  const plan = await currentPlan(env, athleteId, now);
+  return JSON.stringify({ ...buildSummary(all, sport, now, athleteOffset(all)), plan });
 }
 
 bar.get("/bar/summary", async (c) => {

@@ -6,7 +6,7 @@ import { Hono } from "hono";
 import type { Env } from "../env.ts";
 import { isFailure, stillAuthorized } from "../strava/client.ts";
 import { sameSecret } from "../store/crypto.ts";
-import { dropSummaries, forgetAthlete, getAthlete, hit } from "../store/db.ts";
+import { dropSummaries, expirePlanCache, forgetAthlete, getAthlete, hit } from "../store/db.ts";
 import { accessToken } from "../store/tokens.ts";
 
 export const webhook = new Hono<{ Bindings: Env }>();
@@ -85,7 +85,7 @@ webhook.post("/strava/webhook", async (c) => {
       ),
     );
   } else if (event.object_type === "activity") {
-    c.executionCtx.waitUntil(dropSummaries(c.env.DB, athleteId));
+    c.executionCtx.waitUntil(Promise.all([dropSummaries(c.env.DB, athleteId), expirePlanCache(c.env.DB, athleteId)]));
   }
   return ok();
 });

@@ -1,6 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { openTokens, sealTokens, sha256Hex } from "../src/store/crypto.ts";
+import { openTokens, sealSecret, sealTokens, sha256Hex } from "../src/store/crypto.ts";
+import fixture from "./fixtures/runna.ics?raw";
 
 const BASE = "https://stridebar.test";
 const KEY = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
@@ -108,6 +109,7 @@ describe("GET /bar/summary", () => {
       "months",
       "ytd",
       "last",
+      "plan",
     ]);
     expect(body.week).toMatchObject({ km: 15.2, count: 2 });
     expect(body.ytd).toMatchObject({ km: 15.2, count: 2 });
@@ -236,5 +238,48 @@ describe("GET /bar/summary", () => {
       return (d - ((((d + 3) % 7) + 7) % 7)) * 86_400_000;
     })();
     expect(after).toBe(Math.min(january, monday - 77 * 86_400_000) - 2 * 86_400_000);
+  });
+});
+
+describe("the Runna plan in the summary", () => {
+  const FEED = "https://cal.runna.com/0123456789abcdef0123456789abcdef.ics";
+  const withRunna = async (athleteId: number) =>
+    env.DB.prepare("UPDATE athletes SET enc_runna_url = ?2 WHERE athlete_id = ?1")
+      .bind(athleteId, await sealSecret(FEED, athleteId, KEY))
+      .run();
+  /** Strava and Runna faked together, routed by URL. */
+  function both(feed: () => Response) {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.hostname === "cal.runna.com") return feed();
+      if (url.pathname === "/api/v3/athlete/activities") return Response.json([run(1, 5)]);
+      return new Response("unexpected", { status: 404 });
+    });
+  }
+
+  it("is null for an athlete without Runna", async () => {
+    const { token } = await linkedBar();
+    both(() => new Response("no", { status: 500 }));
+    const res = await summary(token);
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { plan: unknown }).plan).toBeNull();
+  });
+
+  it("carries the next workout when the feed is served", async () => {
+    const { token, athleteId } = await linkedBar();
+    await withRunna(athleteId);
+    both(() => new Response(fixture, { headers: { ETag: '"v1"' } }));
+    const res = await summary(token);
+    const body = (await res.json()) as { plan: { next: { type: string } } };
+    expect(body.plan.next.type).toBe("EASY_RUN");
+  });
+
+  it("stays 200 with a null plan when the feed fails and nothing is cached", async () => {
+    const { token, athleteId } = await linkedBar();
+    await withRunna(athleteId);
+    both(() => new Response("down", { status: 500 }));
+    const res = await summary(token);
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { plan: unknown }).plan).toBeNull();
   });
 });

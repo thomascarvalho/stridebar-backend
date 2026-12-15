@@ -103,6 +103,19 @@ describe("POST /strava/webhook", () => {
     }
   });
 
+  it("also marks the cached plan stale when an activity changes", async () => {
+    const { athleteId } = await athleteWithBar();
+    await env.DB.prepare("INSERT INTO plans (athlete_id, json, etag, expires_at) VALUES (?1, '{}', 'e', ?2)")
+      .bind(athleteId, Date.now() + 600_000)
+      .run();
+    expect((await post(event(athleteId, { aspect_type: "create" }))).status).toBe(200);
+    await settle();
+    const row = await env.DB.prepare("SELECT expires_at AS e FROM plans WHERE athlete_id = ?1")
+      .bind(athleteId)
+      .first<{ e: number }>();
+    expect(row?.e).toBe(0);
+  });
+
   const revocation = (athleteId: number) =>
     event(athleteId, {
       object_type: "athlete",

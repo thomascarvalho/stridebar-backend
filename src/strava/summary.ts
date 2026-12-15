@@ -1,5 +1,7 @@
 // From Strava activities to the summary the bar shows. Pure: no network, no clock of its own.
 
+import type { Plan } from "../runna/plan.ts";
+
 export type Sport = "run" | "ride" | "all";
 export const SPORTS: readonly Sport[] = ["run", "ride", "all"];
 
@@ -58,6 +60,8 @@ export interface Summary {
     achievements: number;
     kudos: number;
   } | null;
+  /** The Runna training plan, or null; added by the route, not by `buildSummary`. */
+  plan?: Plan | null;
 }
 
 const RUNS = ["Run", "TrailRun", "VirtualRun"];
