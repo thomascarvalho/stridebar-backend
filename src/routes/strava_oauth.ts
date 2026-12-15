@@ -4,7 +4,8 @@
 
 import { type Context, Hono } from "hono";
 import type { Env } from "../env.ts";
-import { canReadActivities, exchangeCode, revokeToken } from "../strava/oauth.ts";
+import { canReadActivities, exchangeCode } from "../strava/oauth.ts";
+import { revokeOrQueue } from "../store/forget.ts";
 import { sealTokens } from "../store/crypto.ts";
 import { getAthlete, linkAthlete, linkedBars, livePairCode, takeOAuthState, updateTokens } from "../store/db.ts";
 import { donePage, messagePage, page } from "../web/html.ts";
@@ -105,8 +106,9 @@ async function signIn(c: Context<{ Bindings: Env }>, owned: boolean, now: number
 
   const row = await getAthlete(c.env.DB, exchange.athleteId);
   if (row === null || (await linkedBars(c.env.DB, exchange.athleteId)) === 0) {
-    // The exchange just authorized Stride Bar for them on Strava: undo it, keep nothing.
-    c.executionCtx.waitUntil(revokeToken(clientId, secret, exchange.refreshToken));
+    // The exchange just authorized Stride Bar for them on Strava: undo it, keep nothing (but the
+    // revocation itself, sealed, if Strava cannot take it now: it holds one of the app's slots).
+    c.executionCtx.waitUntil(revokeOrQueue(c.env, exchange.athleteId, exchange.refreshToken, now));
     console.info(`signin: athlete ${exchange.athleteId} has no bar`);
     return show(t.pairFirstTitle, t.pairFirst, 200, "/");
   }
@@ -122,7 +124,7 @@ async function signIn(c: Context<{ Bindings: Env }>, owned: boolean, now: number
     const current = await getAthlete(c.env.DB, exchange.athleteId);
     if (current === null) {
       // Forgotten meanwhile (revoked, or its last bar unlinked): as for an athlete it does not know.
-      c.executionCtx.waitUntil(revokeToken(clientId, secret, exchange.refreshToken));
+      c.executionCtx.waitUntil(revokeOrQueue(c.env, exchange.athleteId, exchange.refreshToken, now));
       console.info(`signin: athlete ${exchange.athleteId} forgotten during sign-in`);
       return show(t.pairFirstTitle, t.pairFirst, 200, "/");
     }

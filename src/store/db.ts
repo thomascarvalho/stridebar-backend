@@ -146,6 +146,8 @@ export async function linkAthlete(db: D1Database, athlete: Athlete, code: string
     db.prepare("DELETE FROM pair_codes WHERE code = ?1").bind(code),
     // A summary cached for an earlier connection of the same athlete may count other activities.
     db.prepare("DELETE FROM summaries WHERE athlete_id = ?1").bind(athlete.athleteId),
+    // A revocation kept from an earlier connection would cut this one.
+    db.prepare("DELETE FROM pending_revocations WHERE athlete_id = ?1").bind(athlete.athleteId),
   ]);
   return results[1]?.meta.changes === 1;
 }
@@ -418,4 +420,40 @@ export async function removeRunna(db: D1Database, athleteId: number): Promise<vo
     db.prepare("DELETE FROM plans WHERE athlete_id = ?1").bind(athleteId),
     db.prepare("DELETE FROM summaries WHERE athlete_id = ?1").bind(athleteId),
   ]);
+}
+
+/** Keeps a revocation Strava could not take, for the cron; a newer one for the same athlete replaces it. */
+export async function keepRevocation(db: D1Database, athleteId: number, encToken: string, now: number): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO pending_revocations (athlete_id, enc_token, created_at, attempts) VALUES (?1, ?2, ?3, 0)
+       ON CONFLICT (athlete_id) DO UPDATE SET enc_token = excluded.enc_token, created_at = excluded.created_at, attempts = 0`,
+    )
+    .bind(athleteId, encToken, now)
+    .run();
+}
+
+/** The kept revocations to try again, 10 at most; those kept before `giveUpBefore` are deleted first. */
+export async function duePendingRevocations(
+  db: D1Database,
+  giveUpBefore: number,
+): Promise<{ athleteId: number; encToken: string }[]> {
+  await db.prepare("DELETE FROM pending_revocations WHERE created_at < ?1").bind(giveUpBefore).run();
+  const rows = await db
+    .prepare(
+      "SELECT athlete_id AS athleteId, enc_token AS encToken FROM pending_revocations ORDER BY created_at LIMIT 10",
+    )
+    .all<{ athleteId: number; encToken: string }>();
+  return rows.results;
+}
+
+export async function retryLater(db: D1Database, athleteId: number): Promise<void> {
+  await db
+    .prepare("UPDATE pending_revocations SET attempts = attempts + 1 WHERE athlete_id = ?1")
+    .bind(athleteId)
+    .run();
+}
+
+export async function dropRevocation(db: D1Database, athleteId: number): Promise<void> {
+  await db.prepare("DELETE FROM pending_revocations WHERE athlete_id = ?1").bind(athleteId).run();
 }

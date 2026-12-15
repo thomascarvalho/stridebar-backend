@@ -1,7 +1,9 @@
 import { env, exports } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { hourly } from "../src/cron.ts";
-import { sealTokens, sha256Hex } from "../src/store/crypto.ts";
+import { openSecret, sealTokens, sha256Hex } from "../src/store/crypto.ts";
+import { linkAthlete } from "../src/store/db.ts";
+import { queueRevocation } from "../src/store/forget.ts";
 
 const BASE = "https://stridebar.test";
 const KEY = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
@@ -147,5 +149,78 @@ describe("the hourly cron", () => {
     expect(await exists("SELECT 1 FROM athletes WHERE athlete_id = ?1", recentOrphan)).toBe(true);
     expect(await exists("SELECT 1 FROM athletes WHERE athlete_id = ?1", kept)).toBe(true);
     expect(seen.map((s) => new URLSearchParams(s.body).get("token"))).toContain(`refresh-${orphan}`);
+  });
+});
+
+describe("a revocation Strava could not take", () => {
+  const pending = (id: number) =>
+    env.DB.prepare(
+      "SELECT enc_token AS encToken, attempts, created_at AS createdAt FROM pending_revocations WHERE athlete_id = ?1",
+    )
+      .bind(id)
+      .first<{ encToken: string; attempts: number; createdAt: number }>();
+
+  it("is kept, sealed, and the hourly cron tries it again until it goes through", async () => {
+    const id = await athlete();
+    const b = await bar();
+    await link(b.device_token, id);
+    stravaRevoke(503, 503);
+    expect((await unlink(b.device_token)).status).toBe(204);
+    expect(await exists("SELECT 1 FROM athletes WHERE athlete_id = ?1", id)).toBe(false);
+    const row = await pending(id);
+    expect(row).not.toBeNull();
+    expect(row?.encToken).not.toContain(`refresh-${id}`);
+    expect(await openSecret(row?.encToken ?? "", id, KEY)).toBe(`refresh-${id}`);
+
+    // Strava still down at the next run: kept, one more attempt counted.
+    vi.restoreAllMocks();
+    stravaRevoke(503, 503, 503, 503);
+    await hourly(env, Date.now());
+    expect((await pending(id))?.attempts).toBe(1);
+
+    // Back up: revoked, and the row goes.
+    vi.restoreAllMocks();
+    const seen = stravaRevoke(200, 200, 200, 200);
+    await hourly(env, Date.now());
+    expect(seen.map((s) => new URLSearchParams(s.body).get("token"))).toContain(`refresh-${id}`);
+    expect(await pending(id)).toBeNull();
+  });
+
+  it("is not kept when Strava refuses the token: the access is already gone", async () => {
+    const id = await athlete();
+    const b = await bar();
+    await link(b.device_token, id);
+    stravaRevoke(400);
+    expect((await unlink(b.device_token)).status).toBe(204);
+    expect(await pending(id)).toBeNull();
+  });
+
+  it("is given up after 7 days, and dropped when the athlete pairs a bar again", async () => {
+    const now = Date.now();
+    const old = ++seq;
+    await queueRevocation(env, old, "refresh-old", now - 8 * 86_400_000);
+    const seen = stravaRevoke(200, 200, 200, 200);
+    await hourly(env, now);
+    expect(await pending(old)).toBeNull();
+    expect(seen.map((s) => new URLSearchParams(s.body).get("token"))).not.toContain("refresh-old");
+
+    // Paired again: revoking the old token later would cut the new access.
+    const back = ++seq;
+    await queueRevocation(env, back, "refresh-back", now);
+    const b = await bar();
+    const linked = await linkAthlete(
+      env.DB,
+      {
+        athleteId: back,
+        encTokens: await sealTokens({ access_token: "a", refresh_token: "r" }, back, KEY),
+        expiresAt: now + 3_600_000,
+        scope: "read",
+        firstname: "T",
+      },
+      b.pair_code,
+      now,
+    );
+    expect(linked).toBe(true);
+    expect(await pending(back)).toBeNull();
   });
 });

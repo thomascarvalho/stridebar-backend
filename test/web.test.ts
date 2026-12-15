@@ -147,6 +147,14 @@ describe("privacy and branding", () => {
     expect(html).toContain("15 December 2026");
   });
 
+  it("says what happens to a sign-in without a bar, and to a revocation Strava could not take", async () => {
+    const html = await (await call("/privacy")).text();
+    const deleting = html.slice(html.indexOf("Deleting your data"));
+    expect(deleting).toContain("without a paired bar keeps nothing");
+    expect(deleting).toContain("refresh token, encrypted");
+    expect(deleting).toContain("7 days at most");
+  });
+
   it("shows the official Connect with Strava button, our icon first, and Powered by Strava with the privacy link on every page", async () => {
     const code = await liveCode();
     const html = await (await post(code)).text();

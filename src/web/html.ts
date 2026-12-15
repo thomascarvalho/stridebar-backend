@@ -107,6 +107,7 @@ export function signInPage(t: Texts): string {
   return `<div class="narrow card">
 <h2>${escapeHtml(t.signInTitle)}</h2>
 <p>${escapeHtml(t.signInIntro)}</p>
+<p class="note">${escapeHtml(t.signInNeedsBar)}</p>
 <a class="strava" href="/signin"><img src="/static/strava/connect-with-strava.png" width="237" height="48" alt="${escapeHtml(t.connectButton)}"></a>
 </div>`;
 }

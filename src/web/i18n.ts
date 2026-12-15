@@ -95,6 +95,8 @@ export const TEXTS = {
     refusedTitle: "Request refused",
     refused: "Please go back to Settings and try again.",
     signInIntro: "Stride Bar knows you by your Strava account: sign in with it to see your settings.",
+    signInNeedsBar:
+      "This page is for BUSY Bars paired with Stride Bar: sign in with the Strava account you paired yours with. Without one, there is nothing to set yet.",
     hello: "Hello",
     runnaTitle: "Runna calendar (optional)",
     runnaIntro:

@@ -108,7 +108,13 @@ export async function exchangeCode(clientId: string, clientSecret: string, code:
  * too. Strava answers 200 whether or not it knew the token; a 503 is worth one more try. True when
  * Strava confirmed.
  */
-export async function revokeToken(clientId: string, clientSecret: string, token: string): Promise<boolean> {
+/**
+ * What a revocation came to: done, refused (the token no longer works: the access is already gone),
+ * or Strava could not be reached, after one more try on a 503 or a network error.
+ */
+export type Revocation = "revoked" | "refused" | "unavailable";
+
+export async function revokeToken(clientId: string, clientSecret: string, token: string): Promise<Revocation> {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const res = await fetch(REVOKE_URL, {
@@ -119,15 +125,15 @@ export async function revokeToken(clientId: string, clientSecret: string, token:
         },
         body: new URLSearchParams({ token, token_type_hint: "refresh_token" }),
       });
-      if (res.ok) return true;
+      if (res.ok) return "revoked";
       if (res.status !== 503) {
         console.error(`revoke: HTTP ${res.status}`);
-        return false;
+        return "refused";
       }
     } catch {
       // Network: one more try.
     }
   }
   console.error("revoke: Strava unavailable");
-  return false;
+  return "unavailable";
 }

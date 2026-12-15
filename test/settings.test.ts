@@ -86,6 +86,9 @@ describe("GET /settings", () => {
     expect(res.status).toBe(200);
     const html = await res.text();
     expect(html).toContain("Sign in to your settings");
+    // Said before Strava's page: a person without a paired bar has nothing to set here.
+    expect(html).toContain("This page is for BUSY Bars paired with Stride Bar");
+    expect(html.indexOf("This page is for BUSY Bars")).toBeLessThan(html.indexOf('href="/signin"'));
     expect(html).toContain('href="/signin"');
     expect(html).toContain("/static/strava/connect-with-strava.png");
     expect(html).not.toContain('name="url"');

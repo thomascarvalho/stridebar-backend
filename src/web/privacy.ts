@@ -68,6 +68,8 @@ export const PRIVACY: Record<Lang, { title: string; intro: string; sections: Sec
         lines: [
           "On the bar: hold OK, then press the big button. The bar is unlinked; if it was your last one, Stride Bar revokes its access on Strava and deletes your data.",
           "On Strava: Settings, My Apps, then Revoke Access next to Stride Bar. Strava tells Stride Bar, which deletes your data, the Runna calendar link and plan included.",
+          "Signing in on the Settings page without a paired bar keeps nothing: Stride Bar revokes, at once, the access Strava just gave it.",
+          "If Strava cannot be reached when Stride Bar revokes its access, Stride Bar keeps your Strava refresh token, encrypted, and nothing else, and tries again every hour until Strava takes it, for 7 days at most. Pairing a bar again cancels it.",
           "On Settings: Remove deletes only your Runna calendar link and plan.",
           `Or write to ${CONTACT}.`,
         ],
