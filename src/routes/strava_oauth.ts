@@ -20,8 +20,9 @@ stravaOAuth.get("/strava/callback", async (c) => {
   const now = Date.now();
   const state = c.req.query("state") ?? "";
   // Taken first, whatever comes next: a state never serves twice.
-  const code = state === "" ? null : await takeOAuthState(c.env.DB, state, now);
-  if (code === null) return show(t.badStateTitle, t.badState, 400);
+  const taken = state === "" ? null : await takeOAuthState(c.env.DB, state, now);
+  if (taken === null) return show(t.badStateTitle, t.badState, 400);
+  const code = taken.pairCode;
 
   const again = `/?code=${code}`;
   if (c.req.query("error") !== undefined) return show(t.cancelledTitle, t.cancelled, 200, again);

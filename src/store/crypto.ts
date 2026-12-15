@@ -70,23 +70,22 @@ async function tokenKey(keyBase64: string, usage: "encrypt" | "decrypt"): Promis
 }
 
 /**
- * Encrypts an athlete's tokens with AES-GCM, a fresh 12-byte IV every time. The athlete id is
- * authenticated with them, so a row's tokens cannot be moved to another athlete's row.
+ * Encrypts a text with AES-GCM, a fresh 12-byte IV every time. The athlete id is authenticated
+ * with it, so a row's secret cannot be moved to another athlete's row.
  * Format: "v1.<iv>.<ciphertext>", base64url.
  */
-export async function sealTokens(tokens: StravaTokens, athleteId: number, keyBase64: string): Promise<string> {
+export async function sealSecret(text: string, athleteId: number, keyBase64: string): Promise<string> {
   const iv = randomBytes(12);
-  const plain = new TextEncoder().encode(JSON.stringify(tokens));
   const sealed = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv, additionalData: new TextEncoder().encode(String(athleteId)) },
     await tokenKey(keyBase64, "encrypt"),
-    plain,
+    new TextEncoder().encode(text),
   );
   return `v1.${base64url(iv)}.${base64url(new Uint8Array(sealed))}`;
 }
 
-/** The tokens back, or an error if the key, the athlete or the data does not match. */
-export async function openTokens(sealed: string, athleteId: number, keyBase64: string): Promise<StravaTokens> {
+/** The text back, or an error if the key, the athlete or the data does not match. */
+export async function openSecret(sealed: string, athleteId: number, keyBase64: string): Promise<string> {
   const [version, iv, data] = sealed.split(".");
   if (version !== "v1" || iv === undefined || data === undefined) throw new Error("unknown token format");
   const plain = await crypto.subtle.decrypt(
@@ -94,7 +93,17 @@ export async function openTokens(sealed: string, athleteId: number, keyBase64: s
     await tokenKey(keyBase64, "decrypt"),
     fromBase64url(data),
   );
-  const tokens = JSON.parse(new TextDecoder().decode(plain)) as StravaTokens;
+  return new TextDecoder().decode(plain);
+}
+
+/** Encrypts an athlete's tokens: sealSecret over their JSON. */
+export async function sealTokens(tokens: StravaTokens, athleteId: number, keyBase64: string): Promise<string> {
+  return sealSecret(JSON.stringify(tokens), athleteId, keyBase64);
+}
+
+/** The tokens back, or an error if the key, the athlete or the data does not match. */
+export async function openTokens(sealed: string, athleteId: number, keyBase64: string): Promise<StravaTokens> {
+  const tokens = JSON.parse(await openSecret(sealed, athleteId, keyBase64)) as StravaTokens;
   if (typeof tokens.access_token !== "string" || typeof tokens.refresh_token !== "string")
     throw new Error("bad tokens");
   return tokens;

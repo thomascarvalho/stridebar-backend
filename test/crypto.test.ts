@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   deviceToken,
   normalizePairCode,
+  openSecret,
   openTokens,
   PAIR_ALPHABET,
   pairCode,
+  sealSecret,
   sealTokens,
   sha256Hex,
 } from "../src/store/crypto.ts";
@@ -58,5 +60,16 @@ describe("token sealing", () => {
     const flipped = `${sealed.slice(0, -2)}${sealed.endsWith("A") ? "B" : "A"}${sealed.slice(-1)}`;
     await expect(openTokens(flipped, 1, KEY)).rejects.toThrow();
     await expect(sealTokens(tokens, 1, btoa("short"))).rejects.toThrow(/32 bytes/);
+  });
+
+  it("seals a secret text, bound to its athlete, with a fresh IV each time", async () => {
+    const key = btoa(String.fromCharCode(...new Uint8Array(32).fill(7)));
+    const text = "https://cal.runna.com/abc.ics";
+    const a = await sealSecret(text, 42, key);
+    const b = await sealSecret(text, 42, key);
+    expect(a).toMatch(/^v1\./);
+    expect(a).not.toBe(b);
+    expect(await openSecret(a, 42, key)).toBe(text);
+    await expect(openSecret(a, 43, key)).rejects.toThrow();
   });
 });

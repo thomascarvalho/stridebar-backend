@@ -82,22 +82,35 @@ export async function livePairCode(
   return row ?? null;
 }
 
-/** An OAuth round trip starting from `code`: it ends when the code does, 10 minutes at most. */
-export async function createOAuthState(db: D1Database, state: string, code: string, expiresAt: number): Promise<void> {
+/**
+ * An OAuth round trip: a bar pairing starting from `code` (it ends when the code does, 10 minutes
+ * at most), or a sign-in to the web page, which has no code (`""`).
+ */
+export async function createOAuthState(
+  db: D1Database,
+  state: string,
+  code: string,
+  expiresAt: number,
+  kind: "pair" | "signin" = "pair",
+): Promise<void> {
   await db
-    .prepare("INSERT INTO oauth_states (state, pair_code, expires_at) VALUES (?1, ?2, ?3)")
-    .bind(state, code, expiresAt)
+    .prepare("INSERT INTO oauth_states (state, pair_code, expires_at, kind) VALUES (?1, ?2, ?3, ?4)")
+    .bind(state, code, expiresAt, kind)
     .run();
 }
 
-/** Takes a state, once: the pair code it was made for, or null if it is unknown, used or expired. */
-export async function takeOAuthState(db: D1Database, state: string, now: number): Promise<string | null> {
+/** Takes a state, once: its kind and the pair code it was made for, or null if it is unknown, used or expired. */
+export async function takeOAuthState(
+  db: D1Database,
+  state: string,
+  now: number,
+): Promise<{ kind: "pair" | "signin"; pairCode: string } | null> {
   const row = await db
-    .prepare("DELETE FROM oauth_states WHERE state = ?1 RETURNING pair_code, expires_at")
+    .prepare("DELETE FROM oauth_states WHERE state = ?1 RETURNING pair_code, expires_at, kind")
     .bind(state)
-    .first<{ pair_code: string; expires_at: number }>();
+    .first<{ pair_code: string; expires_at: number; kind: "pair" | "signin" }>();
   if (row === null || row.expires_at <= now) return null;
-  return row.pair_code;
+  return { kind: row.kind, pairCode: row.pair_code };
 }
 
 export interface Athlete {
@@ -231,6 +244,8 @@ export async function forgetAthlete(db: D1Database, athleteId: number): Promise<
   await db.batch([
     db.prepare("DELETE FROM devices WHERE athlete_id = ?1").bind(athleteId),
     db.prepare("DELETE FROM summaries WHERE athlete_id = ?1").bind(athleteId),
+    db.prepare("DELETE FROM web_sessions WHERE athlete_id = ?1").bind(athleteId),
+    db.prepare("DELETE FROM plans WHERE athlete_id = ?1").bind(athleteId),
     db.prepare("DELETE FROM athletes WHERE athlete_id = ?1").bind(athleteId),
   ]);
 }
@@ -283,5 +298,93 @@ export async function cleanup(db: D1Database, now: number): Promise<void> {
     db.prepare("DELETE FROM oauth_states WHERE expires_at <= ?1").bind(now),
     db.prepare("DELETE FROM summaries WHERE expires_at <= ?1").bind(now),
     db.prepare("DELETE FROM rate_limits WHERE expires_at <= ?1").bind(now),
+    db.prepare("DELETE FROM web_sessions WHERE expires_at <= ?1").bind(now),
   ]);
+}
+
+/** Starts a web session: `tokenHash` is the SHA-256 of the cookie's token. */
+export async function createSession(
+  db: D1Database,
+  tokenHash: string,
+  athleteId: number,
+  expiresAt: number,
+): Promise<void> {
+  await db
+    .prepare("INSERT INTO web_sessions (token_hash, athlete_id, expires_at) VALUES (?1, ?2, ?3)")
+    .bind(tokenHash, athleteId, expiresAt)
+    .run();
+}
+
+/** The athlete a live session belongs to, or null if it is unknown or expired. */
+export async function sessionAthlete(db: D1Database, tokenHash: string, now: number): Promise<number | null> {
+  const row = await db
+    .prepare("SELECT athlete_id AS athleteId FROM web_sessions WHERE token_hash = ?1 AND expires_at > ?2")
+    .bind(tokenHash, now)
+    .first<{ athleteId: number }>();
+  return row?.athleteId ?? null;
+}
+
+export async function deleteSession(db: D1Database, tokenHash: string): Promise<void> {
+  await db.prepare("DELETE FROM web_sessions WHERE token_hash = ?1").bind(tokenHash).run();
+}
+
+/** How many bars are linked to the athlete. */
+export async function linkedBars(db: D1Database, athleteId: number): Promise<number> {
+  const row = await db
+    .prepare("SELECT COUNT(*) AS n FROM devices WHERE athlete_id = ?1")
+    .bind(athleteId)
+    .first<{ n: number }>();
+  return row?.n ?? 0;
+}
+
+/** Saves the athlete's sealed Runna URL, or clears it with null. */
+export async function setRunnaUrl(db: D1Database, athleteId: number, sealed: string | null): Promise<void> {
+  await db.prepare("UPDATE athletes SET enc_runna_url = ?2 WHERE athlete_id = ?1").bind(athleteId, sealed).run();
+}
+
+/** The athlete's sealed Runna URL, or null if none is saved. */
+export async function getRunnaUrl(db: D1Database, athleteId: number): Promise<string | null> {
+  const row = await db
+    .prepare("SELECT enc_runna_url AS sealed FROM athletes WHERE athlete_id = ?1")
+    .bind(athleteId)
+    .first<{ sealed: string | null }>();
+  return row?.sealed ?? null;
+}
+
+/** The cached plan, fresh or not: a stale one still serves while the feed is unreachable. */
+export async function getPlanCache(
+  db: D1Database,
+  athleteId: number,
+): Promise<{ json: string; etag: string | null; expiresAt: number } | null> {
+  const row = await db
+    .prepare("SELECT json, etag, expires_at AS expiresAt FROM plans WHERE athlete_id = ?1")
+    .bind(athleteId)
+    .first<{ json: string; etag: string | null; expiresAt: number }>();
+  return row ?? null;
+}
+
+export async function storePlanCache(
+  db: D1Database,
+  athleteId: number,
+  json: string,
+  etag: string | null,
+  expiresAt: number,
+): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO plans (athlete_id, json, etag, expires_at) VALUES (?1, ?2, ?3, ?4)
+       ON CONFLICT (athlete_id) DO UPDATE SET json = excluded.json, etag = excluded.etag,
+         expires_at = excluded.expires_at`,
+    )
+    .bind(athleteId, json, etag, expiresAt)
+    .run();
+}
+
+export async function deletePlanCache(db: D1Database, athleteId: number): Promise<void> {
+  await db.prepare("DELETE FROM plans WHERE athlete_id = ?1").bind(athleteId).run();
+}
+
+/** Marks the cached plan stale, so the next read asks the feed again; the plan itself is kept. */
+export async function expirePlanCache(db: D1Database, athleteId: number): Promise<void> {
+  await db.prepare("UPDATE plans SET expires_at = 0 WHERE athlete_id = ?1").bind(athleteId).run();
 }
