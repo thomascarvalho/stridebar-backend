@@ -1,10 +1,23 @@
 // The pages a person opens on their phone: the code form, then the button to Strava.
 
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import type { Env } from "../env.ts";
+import { fetchFeed, PLAN_TTL_MS, RUNNA_URL } from "../runna/feed.ts";
+import { type PlanFeed, type PlanWorkout, parseRunnaFeed, planView } from "../runna/plan.ts";
 import { authorizeUrl, isMobile } from "../strava/oauth.ts";
-import { normalizePairCode, oauthState } from "../store/crypto.ts";
-import { createOAuthState, hit, livePairCode } from "../store/db.ts";
+import { normalizePairCode, oauthState, openSecret, sealSecret } from "../store/crypto.ts";
+import {
+  createOAuthState,
+  deletePlanCache,
+  dropSummaries,
+  getAthlete,
+  getPlanCache,
+  getRunnaUrl,
+  hit,
+  livePairCode,
+  setRunnaUrl,
+  storePlanCache,
+} from "../store/db.ts";
 import {
   codePage,
   connectPage,
@@ -12,12 +25,14 @@ import {
   messagePage,
   page,
   privacyPage,
+  settingsPage,
+  signInPage,
   STYLESHEET,
   STYLESHEET_VERSION,
 } from "../web/html.ts";
 import { LANG, TEXTS } from "../web/i18n.ts";
 import { PRIVACY } from "../web/privacy.ts";
-import { bindOAuthState, closeSession, sameOrigin } from "../web/session.ts";
+import { bindOAuthState, closeSession, sameOrigin, sessionOf } from "../web/session.ts";
 
 /** No script at all, styles, images and the film from our own origin only, nothing framed, forms posted back here only. */
 const CSP =
@@ -103,6 +118,100 @@ web.post("/signout", async (c) => {
   if (!sameOrigin(c)) return c.text("Forbidden", 403);
   await closeSession(c);
   return c.redirect("/", 303);
+});
+
+/** The signed-in athlete, or null: no session, an expired one, or one whose athlete was forgotten since. */
+async function signedIn(c: Context<{ Bindings: Env }>, now: number): Promise<{ id: number; firstname: string } | null> {
+  const id = await sessionOf(c, now);
+  if (id === null) return null;
+  const athlete = await getAthlete(c.env.DB, id);
+  return athlete === null ? null : { id, firstname: athlete.firstname ?? "" };
+}
+
+/** What the page shows of a saved Runna calendar: never the URL, only its last characters, and the next workout. */
+async function runnaView(
+  env: Env,
+  athleteId: number,
+  now: number,
+): Promise<{ hint: string; next: PlanWorkout | null } | null> {
+  const sealed = await getRunnaUrl(env.DB, athleteId);
+  if (sealed === null) return null;
+  let hint = "…";
+  if (env.TOKEN_ENC_KEY !== undefined) {
+    try {
+      hint = `…${(await openSecret(sealed, athleteId, env.TOKEN_ENC_KEY)).slice(-6)}`;
+    } catch {
+      console.error(`settings: athlete ${athleteId}, Runna URL cannot be opened`);
+    }
+  }
+  let next: PlanWorkout | null = null;
+  const cache = await getPlanCache(env.DB, athleteId);
+  if (cache !== null) {
+    try {
+      next = planView(JSON.parse(cache.json) as PlanFeed, now).next;
+    } catch {
+      next = null;
+    }
+  }
+  return { hint, next };
+}
+
+web.get("/settings", async (c) => {
+  const lang = LANG;
+  const t = TEXTS[lang];
+  const now = Date.now();
+  const athlete = await signedIn(c, now);
+  if (athlete === null) return c.html(page(lang, t, signInPage(t)));
+  const runna = await runnaView(c.env, athlete.id, now);
+  return c.html(page(lang, t, settingsPage(t, { firstname: athlete.firstname, runna, error: null })));
+});
+
+/** Saves the athlete's Runna calendar, once its feed was read and holds a plan. The URL is never logged. */
+web.post("/settings/runna", async (c) => {
+  if (!sameOrigin(c)) return c.text("Forbidden", 403);
+  const lang = LANG;
+  const t = TEXTS[lang];
+  const now = Date.now();
+  const athlete = await signedIn(c, now);
+  if (athlete === null) return c.redirect("/settings", 303);
+  const key = c.env.TOKEN_ENC_KEY;
+  if (key === undefined || key === "")
+    return c.html(page(lang, t, messagePage(t, t.title, t.notConfigured, null)), 503);
+
+  // The page never echoes what was typed: an invalid value is not worth showing, a valid one is a secret.
+  const refuse = (error: string) =>
+    c.html(page(lang, t, settingsPage(t, { firstname: athlete.firstname, runna: null, error })), 400);
+  const form = await c.req.parseBody();
+  const url = typeof form.url === "string" ? form.url.trim() : "";
+  if (!RUNNA_URL.test(url)) return refuse(t.runnaBadUrl);
+
+  const res = await fetchFeed(url, null);
+  if (res.type !== "ok") {
+    console.info(`settings: athlete ${athlete.id}, Runna feed refused (${res.type})`);
+    return refuse(res.type === "gone" ? t.runnaGone : t.runnaFailed);
+  }
+  const feed = parseRunnaFeed(res.text);
+  if (feed === null) {
+    console.info(`settings: athlete ${athlete.id}, Runna feed without a plan`);
+    return refuse(t.runnaNoPlan);
+  }
+  await storePlanCache(c.env.DB, athlete.id, JSON.stringify(feed), res.etag, now + PLAN_TTL_MS);
+  await setRunnaUrl(c.env.DB, athlete.id, await sealSecret(url, athlete.id, key));
+  await dropSummaries(c.env.DB, athlete.id);
+  console.info(`settings: athlete ${athlete.id}, Runna calendar saved`);
+  return c.redirect("/settings", 303);
+});
+
+/** Forgets the athlete's Runna calendar and its plan; the next summary has no plan. */
+web.post("/settings/runna/delete", async (c) => {
+  if (!sameOrigin(c)) return c.text("Forbidden", 403);
+  const athlete = await signedIn(c, Date.now());
+  if (athlete === null) return c.redirect("/settings", 303);
+  await setRunnaUrl(c.env.DB, athlete.id, null);
+  await deletePlanCache(c.env.DB, athlete.id);
+  await dropSummaries(c.env.DB, athlete.id);
+  console.info(`settings: athlete ${athlete.id}, Runna calendar removed`);
+  return c.redirect("/settings", 303);
 });
 
 web.get("/privacy", (c) => {

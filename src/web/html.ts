@@ -1,5 +1,6 @@
 // The phone pages' HTML. Rendered on the server, no script, one small stylesheet.
 
+import type { PlanWorkout } from "../runna/plan.ts";
 import type { Lang, Texts } from "./i18n.ts";
 
 export const BUSY_URL = "https://busy.app";
@@ -95,6 +96,64 @@ export function donePage(t: Texts): string {
 </div>`;
 }
 
+/** The settings' sign-in page: the official "Connect with Strava" artwork, unmodified, to /signin. */
+export function signInPage(t: Texts): string {
+  return `<div class="narrow card">
+<h2>${escapeHtml(t.signInTitle)}</h2>
+<p>${escapeHtml(t.signInIntro)}</p>
+<a class="strava" href="/signin"><img src="/static/strava/connect-with-strava.png" width="237" height="48" alt="${escapeHtml(t.connectButton)}"></a>
+</div>`;
+}
+
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** A plan's workout in a line: "Thu 17 Dec: EASY_RUN, 7 km", or its duration when it has no distance. */
+export function workoutLine(w: PlanWorkout): string {
+  const day = new Date(`${w.date}T00:00:00Z`);
+  const date = `${DAYS[day.getUTCDay()]} ${day.getUTCDate()} ${MONTHS[day.getUTCMonth()]}`;
+  const amount = w.km !== null ? `${w.km} km` : w.duration_s !== null ? `${Math.round(w.duration_s / 60)} min` : null;
+  return amount === null ? `${date}: ${w.type}` : `${date}: ${w.type}, ${amount}`;
+}
+
+/**
+ * The settings page: the Runna calendar, saved (its last characters only, the next workout, a way
+ * to remove it) or not (the how-to and the form), and the way to sign out.
+ */
+export function settingsPage(
+  t: Texts,
+  view: { firstname: string; runna: { hint: string; next: PlanWorkout | null } | null; error: string | null },
+): string {
+  const alert = view.error === null ? "" : `\n<p class="error" role="alert">${escapeHtml(view.error)}</p>`;
+  const runna =
+    view.runna === null
+      ? `<ol class="howto">
+${t.runnaHow.map((step) => `<li>${escapeHtml(step)}</li>`).join("\n")}
+</ol>
+<form method="post" action="/settings/runna">
+<label for="url">${escapeHtml(t.runnaLabel)}</label>
+<input id="url" type="url" name="url" placeholder="https://cal.runna.com/…" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="200" required>${alert}
+<button type="submit">${escapeHtml(t.runnaSave)}</button>
+</form>`
+      : `<p>${escapeHtml(t.runnaSaved)} <code>${escapeHtml(view.runna.hint)}</code></p>
+<p>${escapeHtml(t.runnaNext)} <b>${escapeHtml(view.runna.next === null ? t.runnaNoNext : workoutLine(view.runna.next))}</b></p>${alert}
+<form method="post" action="/settings/runna/delete">
+<button type="submit" class="quiet">${escapeHtml(t.runnaDelete)}</button>
+</form>`;
+  return `<div class="narrow settings">
+<p class="hello">${escapeHtml(view.firstname === "" ? t.hello : `${t.hello}, ${view.firstname}`)}</p>
+<section class="card">
+<h2>${escapeHtml(t.runnaTitle)}</h2>
+<p>${escapeHtml(t.runnaIntro)}</p>
+${runna}
+<p class="note">${escapeHtml(t.runnaFine)}</p>
+</section>
+<form class="signout" method="post" action="/signout">
+<button type="submit">${escapeHtml(t.signOut)}</button>
+</form>
+</div>`;
+}
+
 export const STYLESHEET = `
 :root {
   color-scheme: light dark;
@@ -186,6 +245,19 @@ a { color: inherit; }
 a.strava { display: block; width: fit-content; margin: 1.5rem auto; }
 a.strava img { display: block; }
 a.again { display: block; text-align: center; margin-top: 1.25rem; font-weight: 800; padding: .85rem; border-radius: 99rem; text-decoration: none; background: var(--ink); color: var(--ground); }
+
+.settings .hello { font-size: 1.35rem; font-weight: 800; letter-spacing: -.02em; margin: 0 0 1rem; }
+.settings .card { margin-bottom: 1.25rem; }
+.howto { padding-left: 1.2rem; margin: 0 0 1.25rem; }
+.howto li { margin: .35rem 0; }
+.settings label { display: block; font-weight: 700; font-size: .85rem; text-transform: uppercase; letter-spacing: .08em; color: var(--quiet); margin-bottom: .5rem; }
+.settings input { width: 100%; font: 1rem/1.3 ui-monospace, "SF Mono", Menlo, monospace; padding: .8rem; border-radius: .8rem; border: 1px solid var(--line); background: var(--ground); color: var(--ink); }
+.settings input:focus { outline: 2px solid var(--week); outline-offset: 1px; }
+.settings button { width: 100%; margin-top: 1rem; font: inherit; font-weight: 800; padding: .85rem; border: 0; border-radius: 99rem; background: var(--ink); color: var(--ground); cursor: pointer; }
+.settings button.quiet, .signout button { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+.settings .error { margin: .8rem 0 0; color: var(--error); font-weight: 600; font-size: .95rem; }
+.settings .note { margin: 1rem 0 0; }
+.settings code { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
 
 .prose { max-width: 40rem; margin: 1rem auto 4rem; }
 .prose h1 { font-size: 2.3rem; letter-spacing: -.04em; font-weight: 900; margin: 0 0 .75rem; }
