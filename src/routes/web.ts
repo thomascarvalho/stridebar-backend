@@ -17,6 +17,7 @@ import {
 } from "../web/html.ts";
 import { LANG, TEXTS } from "../web/i18n.ts";
 import { PRIVACY } from "../web/privacy.ts";
+import { bindOAuthState, closeSession, sameOrigin } from "../web/session.ts";
 
 /** No script at all, styles, images and the film from our own origin only, nothing framed, forms posted back here only. */
 const CSP =
@@ -68,9 +69,40 @@ web.post("/connect", async (c) => {
   // Single use, and no longer valid than the code it started from.
   const state = oauthState();
   await createOAuthState(c.env.DB, state, code, Math.min(live.expiresAt, now + 10 * 60_000));
+  bindOAuthState(c, state);
   return c.html(
     page(lang, t, connectPage(t, authorizeUrl(c.env, clientId, state, isMobile(c.req.header("User-Agent"))))),
   );
+});
+
+/** Sign-ins per IP and hour, like the codes typed. */
+export const SIGNIN_LIMIT_PER_HOUR = 20;
+
+web.get("/signin", async (c) => {
+  const lang = LANG;
+  const t = TEXTS[lang];
+  const now = Date.now();
+  const clientId = c.env.STRAVA_CLIENT_ID;
+  if (clientId === undefined || clientId === "")
+    return c.html(page(lang, t, messagePage(t, t.title, t.notConfigured, null)), 503);
+
+  const ip = c.req.header("CF-Connecting-IP") ?? "unknown";
+  const hour = Math.floor(now / HOUR_MS);
+  if ((await hit(c.env.DB, `signin:${ip}:${hour}`, (hour + 1) * HOUR_MS)) > SIGNIN_LIMIT_PER_HOUR) {
+    return c.html(page(lang, t, messagePage(t, t.title, t.tooMany, null)), 429);
+  }
+
+  const state = oauthState();
+  await createOAuthState(c.env.DB, state, "", now + 10 * 60_000, "signin");
+  bindOAuthState(c, state);
+  return c.redirect(authorizeUrl(c.env, clientId, state, isMobile(c.req.header("User-Agent"))), 302);
+});
+
+/** A form on our pages only: a cross-site post is refused, so nobody is signed out behind their back. */
+web.post("/signout", async (c) => {
+  if (!sameOrigin(c)) return c.text("Forbidden", 403);
+  await closeSession(c);
+  return c.redirect("/", 303);
 });
 
 web.get("/privacy", (c) => {

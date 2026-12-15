@@ -85,6 +85,16 @@ export function messagePage(t: Texts, title: string, line: string, again: string
 </div>`;
 }
 
+/** The pairing's success page: the result, and the way to the settings. */
+export function donePage(t: Texts): string {
+  return `<div class="narrow card">
+<h2>${escapeHtml(t.doneTitle)}</h2>
+<p>${escapeHtml(t.done)}</p>
+<p>${escapeHtml(t.doneRunna)}</p>
+<a class="again" href="/settings">${escapeHtml(t.settings)}</a>
+</div>`;
+}
+
 export const STYLESHEET = `
 :root {
   color-scheme: light dark;
