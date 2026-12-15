@@ -36,10 +36,10 @@ export const PRIVACY: Record<Lang, { title: string; intro: string; sections: Sec
         title: "Runna calendar (optional)",
         lines: [
           "If you want your Runna training plan on the bar, you can paste your Runna calendar link on the Settings page of stridebar.app, after signing in with Strava. Nothing is read from Runna until you do. Stride Bar is not affiliated with Runna.",
-          "What it keeps: the link, encrypted (AES-GCM), and from the calendar the date, week, type, distance and estimated duration of your upcoming workouts, plus how many plan workouts you have completed. Nothing from the workouts' descriptions.",
+          "What it keeps: the link, encrypted (AES-GCM), and from the calendar its time zone, and the date, week, type, distance and estimated duration of your upcoming workouts, plus how many plan workouts you have completed. Nothing from the workouts' descriptions.",
           "Why: to show your next workout, your plan's week and progress, and your race countdown on the bar.",
-          "How often: when the bar asks for a summary, at most once an hour, and again soon after one of your Strava activities changes. If Runna cannot be reached, the last plan is kept and tried again an hour later.",
-          "How it is deleted: with Remove on the Settings page; when you unlink your last bar; when you revoke Stride Bar on Strava; and when Runna turns your calendar off, because the next read drops the plan. If you never save a link, nothing about Runna is kept.",
+          "How often: when the bar asks for a summary, at most once an hour, and again soon after one of your Strava activities changes. If Runna cannot be reached or the calendar cannot be read, the last plan is kept, and tried again every hour, for as long as the link is saved.",
+          "How it is deleted: with Remove on the Settings page; when you unlink your last bar; when you revoke Stride Bar on Strava. The link and the plan are deleted by any of these and, as long as the link is saved, it stays until one of these. When Runna stops sharing your calendar, the stored plan is dropped at the next read, but the link itself stays until you remove it. If you never save a link, nothing about Runna is kept.",
         ],
       },
       {

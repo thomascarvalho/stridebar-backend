@@ -16,7 +16,7 @@ The bar cannot sign in to Strava by itself: Strava's OAuth needs a client secret
 
 There is no account to create.
 
-Optionally, you can sign in with Strava on the site and paste your Runna calendar link: the bar then also shows your next workout, your plan's week and progress, and your race countdown. The link is stored encrypted, the calendar is read at most once an hour, and one click on Settings removes it. Stride Bar is not affiliated with Runna.
+Optionally, you can sign in with Strava on the site and paste your Runna calendar link: the bar then also shows your next workout, your plan's week and progress, and your race countdown. The link is stored encrypted, the calendar is read once an hour, and sooner after one of your Strava activities changes, and one click on Settings removes it. Stride Bar is not affiliated with Runna.
 
 ## What it keeps, and how
 

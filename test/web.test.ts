@@ -133,10 +133,15 @@ describe("privacy and branding", () => {
 
   it("tells what the optional Runna plan keeps, the cookies and every way to delete it", async () => {
     const html = await (await call("/privacy")).text();
-    const section = html.split("<h2").find((s) => s.includes("Runna calendar")) ?? "";
+    const from = html.indexOf("Runna calendar (optional)");
+    const section = html.slice(from, html.indexOf("For how long", from));
     expect(section).toContain("deleted");
-    for (const text of ["encrypted", "Settings", "__Host-sid", "__Host-oauth", "1 hour", "not affiliated with Runna"])
-      expect(html).toContain(text);
+    expect(section).toContain("the link itself stays until you remove it");
+    expect(section).toContain("time zone");
+    expect(section).not.toContain("turns your calendar off");
+    for (const text of ["encrypted", "Settings", "not affiliated with Runna"]) expect(section).toContain(text);
+    const cookies = html.slice(html.indexOf("Cookies", from), html.indexOf("For how long", from));
+    for (const text of ["__Host-sid", "__Host-oauth", "1 hour"]) expect(cookies).toContain(text);
     expect(html).toContain("15 December 2026");
   });
 
