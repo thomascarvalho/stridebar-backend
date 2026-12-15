@@ -24,6 +24,8 @@ function runna(answer: (req: Headers) => Response | Promise<Response>) {
   const calls: Headers[] = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
+    // As strict as the runtime's fetch about its options: it refuses `redirect: "error"`, for one.
+    new Request(url, init);
     if (url.hostname !== "cal.runna.com") return new Response("unexpected", { status: 404 });
     const headers = new Headers(init?.headers);
     calls.push(headers);
@@ -126,6 +128,13 @@ describe("currentPlan", () => {
       throw new Error("network");
     });
     expect(await currentPlan(env, id, NOW + PLAN_TTL_MS + 2)).toEqual(plan);
+  });
+
+  it("does not follow a redirect: the feed must answer from cal.runna.com itself", async () => {
+    const id = await athleteWithRunna();
+    const calls = runna(() => new Response(null, { status: 301, headers: { Location: "https://example.com/x.ics" } }));
+    expect(await currentPlan({ ...env, TOKEN_ENC_KEY: KEY }, id, NOW)).toBeNull();
+    expect(calls).toHaveLength(1);
   });
 
   it("treats a body over 1 MB as failed", async () => {

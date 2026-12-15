@@ -219,7 +219,9 @@ web.post("/settings/runna", async (c) => {
 
   const res = await fetchFeed(url, null);
   if (res.type !== "ok") {
-    console.info(`settings: athlete ${athlete.id}, Runna feed refused (${res.type})`);
+    console.info(
+      `settings: athlete ${athlete.id}, Runna feed refused (${res.type}, HTTP ${"status" in res ? res.status : 304})`,
+    );
     return refuse(res.type === "gone" ? t.runnaGone : t.runnaFailed);
   }
   const feed = parseRunnaFeed(res.text);

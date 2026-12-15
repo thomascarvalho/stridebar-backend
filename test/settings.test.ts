@@ -49,9 +49,11 @@ const post = (path: string, cookie: string, form: Record<string, string> = {}, o
 /** Runna, faked: answers `answer` for cal.runna.com; every request is kept. */
 function runna(answer: () => Response) {
   const seen: string[] = [];
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = input instanceof Request ? input.url : String(input);
     seen.push(url);
+    // As strict as the runtime's fetch about its options.
+    new Request(url, init);
     if (new URL(url).hostname !== "cal.runna.com") return new Response("unexpected", { status: 500 });
     return answer();
   });

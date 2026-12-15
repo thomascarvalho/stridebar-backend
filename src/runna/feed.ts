@@ -23,9 +23,11 @@ export async function fetchFeed(url: string, etag: string | null): Promise<FeedR
     const res = await fetch(url, {
       headers: etag === null ? {} : { "If-None-Match": etag },
       signal: AbortSignal.timeout(5000),
-      redirect: "error",
+      // Not "error": the Workers runtime refuses it. A redirect is answered as it is, and refused below.
+      redirect: "manual",
     });
     if (res.status === 304) return { type: "not_modified" };
+    if (res.status >= 300 && res.status < 400) return { type: "failed", status: res.status };
     if (res.status === 403 || res.status === 404 || res.status === 410) return { type: "gone", status: res.status };
     if (!res.ok) return { type: "failed", status: res.status };
     const declared = Number(res.headers.get("Content-Length"));
