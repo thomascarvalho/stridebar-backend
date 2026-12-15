@@ -88,6 +88,12 @@ web.post("/connect", async (c) => {
   );
 });
 
+/** A post that did not come from our own pages: a page that leads back to the settings. */
+function refused(c: Context<{ Bindings: Env }>) {
+  const t = TEXTS[LANG];
+  return c.html(page(LANG, t, messagePage(t, t.refusedTitle, t.refused, "/settings", t.settings)), 403);
+}
+
 /** Sign-ins per IP and hour, like the codes typed. */
 export const SIGNIN_LIMIT_PER_HOUR = 20;
 
@@ -113,7 +119,7 @@ web.get("/signin", async (c) => {
 
 /** A form on our pages only: a cross-site post is refused, so nobody is signed out behind their back. */
 web.post("/signout", async (c) => {
-  if (!sameOrigin(c)) return c.text("Forbidden", 403);
+  if (!sameOrigin(c)) return refused(c);
   await closeSession(c);
   return c.redirect("/", 303);
 });
@@ -169,7 +175,7 @@ export const RUNNA_SAVE_LIMIT_PER_HOUR = 10;
 
 /** Saves the athlete's Runna calendar, once its feed was read and holds a plan. The URL is never logged. */
 web.post("/settings/runna", async (c) => {
-  if (!sameOrigin(c)) return c.text("Forbidden", 403);
+  if (!sameOrigin(c)) return refused(c);
   const lang = LANG;
   const t = TEXTS[lang];
   const now = Date.now();
@@ -214,7 +220,7 @@ web.post("/settings/runna", async (c) => {
 
 /** Forgets the athlete's Runna calendar and its plan; the next summary has no plan. */
 web.post("/settings/runna/delete", async (c) => {
-  if (!sameOrigin(c)) return c.text("Forbidden", 403);
+  if (!sameOrigin(c)) return refused(c);
   const athlete = await signedIn(c, Date.now());
   if (athlete === null) return c.redirect("/settings", 303);
   await removeRunna(c.env.DB, athlete.id);

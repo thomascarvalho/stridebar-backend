@@ -78,8 +78,14 @@ export function connectPage(t: Texts, url: string): string {
 }
 
 /** A result page: a title, a line, and a way back to the code form when there is one. */
-export function messagePage(t: Texts, title: string, line: string, again: string | null): string {
-  const link = again === null ? "" : `\n<a class="again" href="${escapeHtml(again)}">${escapeHtml(t.startAgain)}</a>`;
+export function messagePage(
+  t: Texts,
+  title: string,
+  line: string,
+  again: string | null,
+  label: string = t.startAgain,
+): string {
+  const link = again === null ? "" : `\n<a class="again" href="${escapeHtml(again)}">${escapeHtml(label)}</a>`;
   return `<div class="narrow card">
 <h2>${escapeHtml(title)}</h2>
 <p>${escapeHtml(line)}</p>${link}

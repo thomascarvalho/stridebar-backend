@@ -49,8 +49,16 @@ export async function closeSession(c: C): Promise<void> {
   deleteCookie(c, SESSION_COOKIE, cookieOptions);
 }
 
-/** A form posted from our own pages: the browser's `Origin` is ours. Missing counts as foreign. */
+/**
+ * A form posted from our own pages. Our pages are served with `Referrer-Policy: no-referrer`, so a
+ * browser posts their forms with `Origin: null`: `Sec-Fetch-Site: same-origin` is what says the form
+ * was ours. Without it, the `Origin` must be exactly ours. A cross-site `Sec-Fetch-Site`, or
+ * `Origin: null` alone, or no header at all, counts as foreign.
+ */
 export function sameOrigin(c: C): boolean {
+  const site = c.req.header("Sec-Fetch-Site");
+  if (site === "same-origin") return true;
+  if (site !== undefined && site !== "none") return false;
   const origin = c.req.header("Origin");
   return origin !== undefined && origin === new URL(c.env.BASE_URL).origin;
 }

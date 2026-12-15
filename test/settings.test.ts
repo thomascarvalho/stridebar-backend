@@ -352,3 +352,61 @@ describe("both POSTs", () => {
     });
   }
 });
+
+describe("same-origin form posts", () => {
+  // A browser posting our own form from a page served with `Referrer-Policy: no-referrer` sends `Origin: null`;
+  // `Sec-Fetch-Site: same-origin` is what tells us the form was ours.
+  const postWith = (path: string, cookie: string, headers: Record<string, string>, form: Record<string, string> = {}) =>
+    call(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Cookie: cookie, ...headers },
+      body: new URLSearchParams(form),
+    });
+
+  it("Save: Origin null with Sec-Fetch-Site same-origin is accepted", async () => {
+    const { id, cookie } = await signedIn();
+    runna(() => new Response(fixture));
+    const res = await postWith(
+      "/settings/runna",
+      cookie,
+      { Origin: "null", "Sec-Fetch-Site": "same-origin" },
+      { url: FEED },
+    );
+    expect(res.status).toBe(303);
+    expect((await row(id))?.enc_runna_url).not.toBeNull();
+  });
+
+  it("Remove: Origin null with Sec-Fetch-Site same-origin is accepted", async () => {
+    const { id, cookie } = await signedIn({ runna: FEED });
+    const res = await postWith("/settings/runna/delete", cookie, { Origin: "null", "Sec-Fetch-Site": "same-origin" });
+    expect(res.status).toBe(303);
+    expect((await row(id))?.enc_runna_url).toBeNull();
+  });
+
+  for (const path of ["/settings/runna", "/settings/runna/delete"]) {
+    it(`${path}: refused cross-site whatever the Origin, without headers, or with Origin null alone`, async () => {
+      const { id, cookie } = await signedIn({ runna: FEED });
+      const seen = runna(() => new Response(fixture));
+      const refusedHeaders: Record<string, string>[] = [
+        { "Sec-Fetch-Site": "cross-site", Origin: BASE },
+        { "Sec-Fetch-Site": "cross-site", Origin: "null" },
+        { "Sec-Fetch-Site": "cross-site", Origin: "https://evil.test" },
+        { "Sec-Fetch-Site": "same-site", Origin: "null" },
+        { Origin: "null" },
+        {},
+      ];
+      for (const headers of refusedHeaders) {
+        const res = await postWith(path, cookie, headers, { url: FEED });
+        expect(res.status).toBe(403);
+        const html = await res.text();
+        expect(res.headers.get("Content-Type")).toContain("text/html");
+        expect(html).toContain("Request refused");
+        expect(html).toContain("Please go back to Settings and try again.");
+        expect(html).toContain('href="/settings"');
+        expectHtmlHeaders(res, html);
+      }
+      expect(seen).toEqual([]);
+      expect((await row(id))?.enc_runna_url).not.toBeNull();
+    });
+  }
+});

@@ -89,10 +89,10 @@ const tokensOf = async (athleteId: number) => {
   return row === null ? null : openTokens(row.enc_tokens, athleteId, KEY);
 };
 
-const signout = (cookie: string, origin: string | null) =>
+const signout = (cookie: string, origin: string | null, extra: Record<string, string> = {}) =>
   call("/signout", {
     method: "POST",
-    headers: { Cookie: cookie, ...(origin === null ? {} : { Origin: origin }) },
+    headers: { Cookie: cookie, ...(origin === null ? {} : { Origin: origin }), ...extra },
   });
 
 afterEach(() => vi.restoreAllMocks());
@@ -327,6 +327,33 @@ describe("POST /signout", () => {
     expect(res.headers.get("Location")).toBe("/");
     expect(cookieOf(res, "__Host-sid")?.line).toContain("Max-Age=0");
     expect(await env.DB.prepare("SELECT 1 FROM web_sessions WHERE token_hash = ?1").bind(hash).first()).toBeNull();
+  });
+
+  it("accepts our own form sent with Origin null and Sec-Fetch-Site same-origin", async () => {
+    const { session } = await pairWith(5402);
+    const res = await signout(session, "null", { "Sec-Fetch-Site": "same-origin" });
+    expect(res.status).toBe(303);
+    expect(res.headers.get("Location")).toBe("/");
+  });
+
+  it("refuses a cross-site post whatever its Origin, and Origin null alone, with a page", async () => {
+    const { session } = await pairWith(5403);
+    for (const [origin, extra] of [
+      [BASE, { "Sec-Fetch-Site": "cross-site" }],
+      ["null", { "Sec-Fetch-Site": "cross-site" }],
+      ["null", {}],
+      [null, {}],
+    ] as const) {
+      const res = await signout(session, origin, extra);
+      expect(res.status).toBe(403);
+      const html = await res.text();
+      expect(html).toContain("Request refused");
+      expect(html).toContain('href="/settings"');
+    }
+    const hash = await sha256Hex(session.slice("__Host-sid=".length));
+    expect(await env.DB.prepare("SELECT 1 AS ok FROM web_sessions WHERE token_hash = ?1").bind(hash).first()).toEqual({
+      ok: 1,
+    });
   });
 });
 
