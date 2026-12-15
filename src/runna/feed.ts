@@ -66,13 +66,23 @@ export async function currentPlan(env: Env, athleteId: number, now: number): Pro
       return null;
     }
 
+    if (!RUNNA_URL.test(url)) {
+      console.error(`runna: athlete ${athleteId}, URL is not a Runna feed`);
+      return null;
+    }
+
+    // A feed that fails or cannot be read keeps the cache as it is, for another hour: no retry storm.
+    const stale = async (outcome: string): Promise<Plan | null> => {
+      console.info(`runna: athlete ${athleteId}, ${outcome}`);
+      if (cache === null) return null;
+      await storePlanCache(env.DB, athleteId, cache.json, cache.etag, now + PLAN_TTL_MS);
+      return view(cache.json, now);
+    };
+
     const res = await fetchFeed(url, cache?.etag ?? null);
     if (res.type === "ok") {
       const feed = parseRunnaFeed(res.text);
-      if (feed === null) {
-        console.info(`runna: athlete ${athleteId}, feed unreadable`);
-        return cache === null ? null : view(cache.json, now);
-      }
+      if (feed === null) return stale("feed unreadable");
       const json = JSON.stringify(feed);
       await storePlanCache(env.DB, athleteId, json, res.etag, now + PLAN_TTL_MS);
       return view(json, now);
@@ -86,8 +96,7 @@ export async function currentPlan(env: Env, athleteId: number, now: number): Pro
       await deletePlanCache(env.DB, athleteId);
       return null;
     }
-    console.info(`runna: athlete ${athleteId}, feed failed`);
-    return cache === null ? null : view(cache.json, now);
+    return stale("feed failed");
   } catch {
     console.error(`runna: athlete ${athleteId}, plan failed`);
     return null;

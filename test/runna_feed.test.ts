@@ -54,24 +54,16 @@ describe("currentPlan", () => {
     expect(calls).toHaveLength(1);
   });
 
-  it("asks again with If-None-Match after the TTL; a 304 keeps the plan and refreshes the cache", async () => {
-    const id = await athleteWithRunna();
-    const calls = runna(ok);
-    const plan = await currentPlan(env, id, NOW);
-    calls.length = 0;
-    runna(() => new Response(null, { status: 304 }));
-    const later = NOW + PLAN_TTL_MS + 1;
-    expect(await currentPlan(env, id, later)).toEqual(plan);
-    expect((await getPlanCache(env.DB, id))?.expiresAt).toBe(later + PLAN_TTL_MS);
-  });
-
-  it("sends the stored ETag", async () => {
+  it("asks again with the stored ETag after the TTL; a 304 keeps the plan and refreshes the cache", async () => {
     const id = await athleteWithRunna();
     runna(ok);
-    await currentPlan(env, id, NOW);
+    const plan = await currentPlan(env, id, NOW);
     const calls = runna(() => new Response(null, { status: 304 }));
-    await currentPlan(env, id, NOW + PLAN_TTL_MS + 1);
+    const later = NOW + PLAN_TTL_MS + 1;
+    expect(await currentPlan(env, id, later)).toEqual(plan);
+    expect(calls).toHaveLength(1);
     expect(calls[0]?.get("If-None-Match")).toBe('"v1"');
+    expect((await getPlanCache(env.DB, id))?.expiresAt).toBe(later + PLAN_TTL_MS);
   });
 
   it("is null and drops the cache on a 404", async () => {
@@ -107,6 +99,36 @@ describe("currentPlan", () => {
     await env.DB.prepare("UPDATE athletes SET enc_runna_url = 'garbage' WHERE athlete_id = ?1").bind(id).run();
     const calls = runna(ok);
     expect(await currentPlan(env, id, NOW)).toBeNull();
+    expect(calls).toHaveLength(0);
+  });
+
+  it("does not refetch within the hour after a failure or an unreadable feed", async () => {
+    for (const bad of [() => new Response("down", { status: 500 }), () => new Response("not a calendar")]) {
+      const id = await athleteWithRunna();
+      runna(ok);
+      const plan = await currentPlan(env, id, NOW);
+      const calls = runna(bad);
+      const later = NOW + PLAN_TTL_MS + 1;
+      expect(await currentPlan(env, id, later)).toEqual(plan);
+      expect(await currentPlan(env, id, later + 60_000)).toEqual(plan);
+      expect(calls).toHaveLength(1);
+    }
+  });
+
+  it("does not fetch a sealed URL that is not a Runna feed", async () => {
+    const id = await athleteWithRunna();
+    await env.DB.prepare("UPDATE athletes SET enc_runna_url = ?2 WHERE athlete_id = ?1")
+      .bind(id, await sealSecret("https://example.com/x.ics", id, KEY))
+      .run();
+    const calls = runna(ok);
+    expect(await currentPlan(env, id, NOW)).toBeNull();
+    expect(calls).toHaveLength(0);
+  });
+
+  it("is null without TOKEN_ENC_KEY, without a fetch or a throw", async () => {
+    const id = await athleteWithRunna();
+    const calls = runna(ok);
+    expect(await currentPlan({ ...env, TOKEN_ENC_KEY: undefined }, id, NOW)).toBeNull();
     expect(calls).toHaveLength(0);
   });
 });
