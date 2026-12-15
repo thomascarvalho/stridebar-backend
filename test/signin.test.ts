@@ -1,6 +1,8 @@
 import { env, exports } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { Hono } from "hono";
+import worker from "../src/index.ts";
 import type { Env } from "../src/env.ts";
 import { openTokens, sha256Hex } from "../src/store/crypto.ts";
 import { sameOrigin, sessionOf } from "../src/web/session.ts";
@@ -184,6 +186,10 @@ describe("GET /strava/callback, sign-in", () => {
     const seen = strava(5104);
     const res = await callback({ state, code: "c", scope: SCOPE });
     expect(res.status).toBe(400);
+    const html = await res.text();
+    expect(html).toContain("Sign-in expired");
+    expect(html).toContain('href="/settings"');
+    expect(html).not.toContain("code your bar shows");
     expect(cookieOf(res, "__Host-sid")).toBeNull();
     const other = await signin();
     const res2 = await callback({ state: other.state, code: "c", scope: SCOPE }, "__Host-oauth=someone-elses");
@@ -205,6 +211,44 @@ describe("GET /strava/callback, sign-in", () => {
     for (const res of [cancelled, scope]) expect(cookieOf(res, "__Host-sid")).toBeNull();
     expect(seen).toEqual([]);
     expect(await tokensOf(5105)).toEqual({ access_token: "acc-old-0", refresh_token: "ref-old-0" });
+  });
+
+  it("keeps the fresh tokens when a refresh bumps the row between its read and the update", async () => {
+    await pairWith(5106);
+    const { state, bind } = await signin();
+    strava(5106);
+    // The athlete's row, as a summary's refresh would leave it, just before the callback's update.
+    let bumped = false;
+    const db = new Proxy(env.DB, {
+      get(target, prop) {
+        if (prop !== "prepare") return Reflect.get(target, prop, target);
+        return (sql: string) => {
+          const real = target.prepare(sql);
+          if (bumped || !sql.startsWith("UPDATE athletes SET enc_tokens")) return real;
+          bumped = true;
+          return {
+            bind: (...args: unknown[]) => ({
+              run: async () => {
+                await target.prepare("UPDATE athletes SET version = version + 1 WHERE athlete_id = 5106").run();
+                return real.bind(...args).run();
+              },
+            }),
+          };
+        };
+      },
+    });
+    const ctx = createExecutionContext();
+    const res = await worker.fetch(
+      new Request(`${BASE}/strava/callback?${new URLSearchParams({ state, code: "c", scope: SCOPE })}`, {
+        headers: { Cookie: bind },
+      }),
+      { ...env, DB: db } as Env,
+      ctx,
+    );
+    await waitOnExecutionContext(ctx);
+    expect(bumped).toBe(true);
+    expect(res.status).toBe(303);
+    expect(await tokensOf(5106)).toEqual({ access_token: "acc-new-1", refresh_token: "ref-new-1" });
   });
 
   it("keeps the HTML headers on the callback's pages", async () => {

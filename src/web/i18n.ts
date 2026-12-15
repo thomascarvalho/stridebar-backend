@@ -85,6 +85,9 @@ export const TEXTS = {
     settings: "Settings",
     signInTitle: "Sign in to your settings",
     signIn: "Sign in with Strava",
+    signInExpiredTitle: "Sign-in expired",
+    signInExpired:
+      "This sign-in link was already used, is more than 10 minutes old, or was opened in another browser. Please sign in again.",
     pairFirstTitle: "Pair a bar first",
     pairFirst:
       "Settings are for accounts linked to a BUSY Bar. Launch Stride Bar on your bar and type the code it shows on this site, then come back.",

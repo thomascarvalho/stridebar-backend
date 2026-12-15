@@ -83,7 +83,7 @@ async function signIn(c: Context<{ Bindings: Env }>, owned: boolean, now: number
     c.html(page(lang, t, messagePage(t, title, line, back)), status);
 
   // Someone else's sign-in link, sent to this browser: no account switch behind the person's back.
-  if (!owned) return show(t.badStateTitle, t.badState, 400);
+  if (!owned) return show(t.signInExpiredTitle, t.signInExpired, 400);
   if (c.req.query("error") !== undefined) return show(t.cancelledTitle, t.cancelled, 200);
   const scope = c.req.query("scope") ?? "";
   if (!canReadActivities(scope)) return show(t.scopeTitle, t.scope, 403);
@@ -116,8 +116,19 @@ async function signIn(c: Context<{ Bindings: Env }>, owned: boolean, now: number
     exchange.athleteId,
     key,
   );
-  // False when a summary refreshed the tokens meanwhile: theirs are as good as these.
-  await updateTokens(c.env.DB, exchange.athleteId, row.version, encTokens, exchange.expiresAt);
+  // False when a summary refreshed the tokens meanwhile. This exchange may have made the stored
+  // refresh token stale, so the fresh pair must land: once more on the row as it is now.
+  if (!(await updateTokens(c.env.DB, exchange.athleteId, row.version, encTokens, exchange.expiresAt))) {
+    const current = await getAthlete(c.env.DB, exchange.athleteId);
+    if (current === null) {
+      // Forgotten meanwhile (revoked, or its last bar unlinked): as for an athlete it does not know.
+      c.executionCtx.waitUntil(revokeToken(clientId, secret, exchange.refreshToken));
+      console.info(`signin: athlete ${exchange.athleteId} forgotten during sign-in`);
+      return show(t.pairFirstTitle, t.pairFirst, 200, "/");
+    }
+    if (!(await updateTokens(c.env.DB, exchange.athleteId, current.version, encTokens, exchange.expiresAt)))
+      console.info(`signin: athlete ${exchange.athleteId} tokens moved twice, kept theirs`);
+  }
   await openSession(c, exchange.athleteId, now);
   console.info(`signin: athlete ${exchange.athleteId} signed in`);
   return c.redirect("/settings", 303);
