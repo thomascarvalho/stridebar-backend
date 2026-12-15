@@ -3,7 +3,7 @@
 import type { Lang } from "./i18n.ts";
 
 export const CONTACT = "thomas@thomascarvalho.com";
-const UPDATED = { en: "Last updated on 28 November 2026." };
+const UPDATED = { en: "Last updated on 15 December 2026." };
 
 interface Section {
   title: string;
@@ -33,9 +33,27 @@ export const PRIVACY: Record<Lang, { title: string; intro: string; sections: Sec
         ],
       },
       {
+        title: "Runna calendar (optional)",
+        lines: [
+          "If you want your Runna training plan on the bar, you can paste your Runna calendar link on the Settings page of stridebar.app, after signing in with Strava. Nothing is read from Runna until you do. Stride Bar is not affiliated with Runna.",
+          "What it keeps: the link, encrypted (AES-GCM), and from the calendar the date, week, type, distance and estimated duration of your upcoming workouts, plus how many plan workouts you have completed. Nothing from the workouts' descriptions.",
+          "Why: to show your next workout, your plan's week and progress, and your race countdown on the bar.",
+          "How often: when the bar asks for a summary, at most once an hour, and again soon after one of your Strava activities changes. If Runna cannot be reached, the last plan is kept and tried again an hour later.",
+          "How it is deleted: with Remove on the Settings page; when you unlink your last bar; when you revoke Stride Bar on Strava; and when Runna turns your calendar off, because the next read drops the plan. If you never save a link, nothing about Runna is kept.",
+        ],
+      },
+      {
+        title: "Cookies",
+        lines: [
+          "Two cookies, both only for Stride Bar's own pages, never for tracking.",
+          "__Host-sid recognises you on the Settings page after you connect with Strava. It lasts 1 hour, or until you sign out, and Stride Bar keeps only a fingerprint (SHA-256) of it.",
+          "__Host-oauth ties a Strava sign-in to the browser that started it, so that nobody can sign you in by sending you a link. It lasts 10 minutes at most and is used up by the sign-in.",
+        ],
+      },
+      {
         title: "For how long",
         lines: [
-          "Until you unlink your bar or revoke Stride Bar on Strava. A bar that never finished pairing is deleted after a day.",
+          "Until you unlink your bar or revoke Stride Bar on Strava (the Runna calendar link and plan: see above). A bar that never finished pairing is deleted after a day.",
         ],
       },
       {
@@ -49,7 +67,8 @@ export const PRIVACY: Record<Lang, { title: string; intro: string; sections: Sec
         title: "Deleting your data",
         lines: [
           "On the bar: hold OK, then press the big button. The bar is unlinked; if it was your last one, Stride Bar revokes its access on Strava and deletes your data.",
-          "On Strava: Settings, My Apps, then Revoke Access next to Stride Bar. Strava tells Stride Bar, which deletes your data.",
+          "On Strava: Settings, My Apps, then Revoke Access next to Stride Bar. Strava tells Stride Bar, which deletes your data, the Runna calendar link and plan included.",
+          "On Settings: Remove deletes only your Runna calendar link and plan.",
           `Or write to ${CONTACT}.`,
         ],
       },

@@ -25,10 +25,11 @@ Run `pnpm check && pnpm lint && pnpm test` before every commit. Commits follow C
 ## Architecture
 
 - `src/index.ts`: the Worker: `fetch` (router) and `scheduled` (cleanup).
-- `src/routes/`: `pair.ts` (bar pairing), `bar.ts` (summary, unlink), `web.ts` (phone pages), `strava_oauth.ts`, `webhook.ts`.
+- `src/routes/`: `pair.ts` (bar pairing), `bar.ts` (summary, unlink), `web.ts` (phone pages, sign-in, settings), `strava_oauth.ts`, `webhook.ts`.
 - `src/strava/`: `client.ts` (fetch, token refresh, rate-limit headers), `summary.ts` (pure: activities and stats → summary).
+- `src/runna/`: `plan.ts` (pure: the Runna calendar feed → a plan), `feed.ts` (fetch, cache, `currentPlan()`).
 - `src/store/`: `db.ts` (typed D1 access), `crypto.ts` (AES-GCM, SHA-256, random tokens), `tokens.ts` (an access token, refreshed when about to expire), `forget.ts` (revoke and delete).
-- `src/web/`: HTML templates and the texts, in English only.
+- `src/web/`: HTML templates and the texts, in English only. `session.ts`: the `__Host-sid` session and the `__Host-oauth` cookie.
 - `migrations/`: D1 schema. `public/`: served as static assets before the Worker (favicon, our icon, the official Strava artwork as unmodified PNGs, the film and its poster, and `static/screens/`, the bar's screens as LED pictures, copied from `video/assets/screens/`). `scripts/subscribe-webhook.ts`: the webhook subscription. `test/`.
 
 ## Pairing flow
@@ -36,6 +37,26 @@ Run `pnpm check && pnpm lint && pnpm test` before every commit. Commits follow C
 1. The bar: `POST /pair` (code + device token), then `GET /pair/status` every few seconds.
 2. The phone: `GET /` (code form), `POST /connect` (20 codes per IP and hour): checks the code is live, stores a single-use OAuth state that expires with the code, shows the button to Strava's consent page (`/oauth/mobile/authorize` for a phone's User-Agent, `/oauth/authorize` otherwise; `scope=read,activity:read_all`, `redirect_uri=<BASE_URL>/strava/callback`).
 3. `GET /strava/callback`: takes the state first (it never serves twice), then: `error` → cancelled page; no `activity:read`/`activity:read_all` in `scope` → page explaining why; pair code expired meanwhile → page asking for the new code, without spending the authorization code; otherwise `POST https://www.strava.com/oauth/token`. A 403 that mentions the athlete limit → beta page. On success the tokens are sealed (`sealTokens()`: AES-GCM, fresh IV, the athlete id as additional data) and `linkAthlete()` stores the athlete, links the bar and deletes the pair code in one batch.
+
+## Sign-in flow (settings)
+
+The optional Runna plan is saved on a page of the site, so the athlete signs in with Strava, with no bar involved.
+
+1. `GET /signin` (20 per IP and hour): stores a single-use OAuth state of kind `signin` (10 minutes), sets `__Host-oauth` (10 minutes, the state's value) and shows the Strava button. The pairing's `POST /connect` sets that cookie too.
+2. `GET /strava/callback`: a `signin` state goes to `signIn()`. A browser without the cookie gets no session (login CSRF). An athlete we do not know: the fresh token is revoked and nothing is stored. Otherwise a session opens: `__Host-sid` (1 hour, Secure, HttpOnly, SameSite=Lax), the SHA-256 of its token in `web_sessions`. Pairing a bar from the same browser opens one too.
+3. `GET /settings`, `POST /settings/runna` (10 saves per athlete and hour), `POST /settings/runna/delete`, `POST /signout`: the URL must match `RUNNA_URL`; same-origin checked; each write is one batch.
+
+Tables of `migrations/0002_runna.sql` (run `pnpm db:migrate`, and `pnpm db:migrate:remote` for production): `oauth_states.kind` (`pair` or `signin`), `athletes.enc_runna_url` (sealed like the tokens), `web_sessions` (token hash, athlete, expiry), `plans` (the parsed plan, ETag, expiry).
+
+## Runna plan
+
+Optional. The athlete saves the link of their Runna calendar (`https://cal.runna.com/<hex>.ics`, the only form accepted, in the Runna app: copy calendar link); the Worker reads it, never Runna's API.
+
+- `src/runna/feed.ts`: `fetchFeed()` is a conditional GET (`If-None-Match`), 5 s timeout, no redirect, refused above 1 MB. `currentPlan()` caches the parsed plan in D1 `plans` for `PLAN_TTL_MS` (1 hour). A failing or unreadable feed keeps the old plan and is retried at most hourly. 403, 404 or 410 drops the plan (Runna turned the calendar off). It never throws: a Runna failure cannot fail a summary.
+- `src/runna/plan.ts` (pure): `decodeFeed()` unfolds at byte level, `parseRunnaFeed()` keeps for each upcoming workout the date, week, type, distance (miles → km) and estimated duration, and counts the completed plan workouts. Nothing from the descriptions is kept. `planView()` gives the summary's `plan` for today in the feed's time zone.
+- The webhook's activity event expires the plan cache, so the next summary reads the feed again.
+- `plan` in the summary: `next` (`date`, `week`, `type`, `km`, `duration_s`), `race` (`date`, `km`, `days`), `week` (`index`, `total`), `progress` (`done`, `total`); `null` without Runna or without a readable feed.
+- Deleted with the athlete (`forgetAthlete()` also deletes sessions and the plan), by Settings → Remove, and by the cron for expired sessions; `plans` rows outlive `expires_at` on purpose, a stale plan serves when the feed is down.
 
 ## Summary
 
@@ -45,7 +66,7 @@ Run `pnpm check && pnpm lint && pnpm test` before every commit. Commits follow C
 2. `GET /athlete/activities?after=<windowStart(), minus two days>&per_page=200`, page after page (10 at most). If none is of the sport, one more page `before` that date, for the last activity.
 3. `buildSummary()` (`src/strava/summary.ts`, pure): the athlete's today is taken from the `utc_offset` of their newest activity (the API contract does not carry the bar's time zone); week and year go by `start_date_local`. The year comes from the activity list, not from `/athletes/{id}/stats`, which skips private activities.
 
-Fields added to the original contract, for the bar's charts (additive: a bar on 0.1.0 ignores them, and a summary cached before them lacks them for up to 15 minutes): `days` (km of each day of the ISO week, Monday first), `weeks` (km of the last 12 ISO weeks, oldest first), `streak` (`weeks` in a row with an activity, `more` when it reaches back past the activities fetched), `month` (`km`, `count`, `elev_m`, `moving_s`), `month_days` (km of each day of the month), `months` (km of each month of the year), `ytd.elev_m`, `ytd.moving_s`, `ytd.longest_km`, `ytd.longest_date`, `last.pr_count`, `last.achievements`, `last.kudos`. The activities are fetched from `windowStart()`: the 12 weeks' first Monday or January 1st, whichever is earlier.
+Fields added to the original contract, for the bar's charts (additive: a bar on 0.1.0 ignores them, and a summary cached before them lacks them for up to 15 minutes): `days` (km of each day of the ISO week, Monday first), `weeks` (km of the last 12 ISO weeks, oldest first), `streak` (`weeks` in a row with an activity, `more` when it reaches back past the activities fetched), `month` (`km`, `count`, `elev_m`, `moving_s`), `month_days` (km of each day of the month), `months` (km of each month of the year), `ytd.elev_m`, `ytd.moving_s`, `ytd.longest_km`, `ytd.longest_date`, `last.pr_count`, `last.achievements`, `last.kudos`, `plan` (see Runna plan). The activities are fetched from `windowStart()`: the 12 weeks' first Monday or January 1st, whichever is earlier.
 
 On a Strava 429 or failure, the last cached summary is served however old (the hourly cron deletes it an hour after it expired), else 503 `strava_unavailable`.
 

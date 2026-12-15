@@ -131,6 +131,15 @@ describe("privacy and branding", () => {
     expect(fr).toContain("What it reads");
   });
 
+  it("tells what the optional Runna plan keeps, the cookies and every way to delete it", async () => {
+    const html = await (await call("/privacy")).text();
+    const section = html.split("<h2").find((s) => s.includes("Runna calendar")) ?? "";
+    expect(section).toContain("deleted");
+    for (const text of ["encrypted", "Settings", "__Host-sid", "__Host-oauth", "1 hour", "not affiliated with Runna"])
+      expect(html).toContain(text);
+    expect(html).toContain("15 December 2026");
+  });
+
   it("shows the official Connect with Strava button, our icon first, and Powered by Strava with the privacy link on every page", async () => {
     const code = await liveCode();
     const html = await (await post(code)).text();
