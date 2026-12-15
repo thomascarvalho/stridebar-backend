@@ -425,3 +425,38 @@ describe("same-origin form posts", () => {
     });
   }
 });
+
+describe("another host", () => {
+  // The Worker still answers on its workers.dev address: a cookie set there would never reach BASE_URL.
+  const OTHER = "https://stridebar.example.workers.dev";
+
+  it("GET /settings and GET /signin redirect to the same path on BASE_URL's origin", async () => {
+    for (const path of ["/settings", "/signin"]) {
+      const res = await exports.default.fetch(new Request(`${OTHER}${path}`, { redirect: "manual" }));
+      expect(res.status).toBe(302);
+      expect(res.headers.get("Location")).toBe(`${BASE}${path}`);
+      expect(res.headers.get("Set-Cookie")).toBeNull();
+    }
+  });
+
+  it("does not redirect on BASE_URL's origin", async () => {
+    expect((await call("/settings")).status).toBe(200);
+    const signin = await call("/signin");
+    expect(signin.status).toBe(302);
+    expect(signin.headers.get("Location")).not.toContain(BASE);
+  });
+
+  it("leaves the bar's API alone", async () => {
+    const pair = await exports.default.fetch(
+      new Request(`${OTHER}/pair`, { method: "POST", headers: { "CF-Connecting-IP": "203.0.113.77" } }),
+    );
+    expect(pair.status).toBe(200);
+    const { device_token } = (await pair.json()) as { device_token: string };
+    const auth = { Authorization: `Bearer ${device_token}` };
+    expect((await exports.default.fetch(new Request(`${OTHER}/pair/status`, { headers: auth }))).status).toBe(200);
+    expect((await exports.default.fetch(new Request(`${OTHER}/bar/summary`, { headers: auth }))).status).toBe(409);
+    expect(
+      (await exports.default.fetch(new Request(`${OTHER}/bar/device`, { method: "DELETE", headers: auth }))).status,
+    ).toBe(204);
+  });
+});

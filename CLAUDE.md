@@ -16,6 +16,7 @@ pnpm fmt            # biome format --write
 pnpm db:migrate     # apply migrations to the local D1
 pnpm db:migrate:remote  # apply them to the production D1
 pnpm run deploy     # wrangler deploy (`pnpm deploy` is a pnpm command of its own)
+                    # run `pnpm db:migrate:remote` BEFORE it when a migration is new: code first breaks pairing
 pnpm wrangler d1 execute stridebar --remote --json --command "SELECT athlete_id, enc_tokens FROM athletes LIMIT 3" | node scripts/check-enc-key.mjs
                     # checks production's TOKEN_ENC_KEY is not the tests' key (prints a verdict, never a token)
 ```
@@ -42,17 +43,17 @@ Run `pnpm check && pnpm lint && pnpm test` before every commit. Commits follow C
 
 The optional Runna plan is saved on a page of the site, so the athlete signs in with Strava, with no bar involved.
 
-1. `GET /signin` (20 per IP and hour): stores a single-use OAuth state of kind `signin` (10 minutes), sets `__Host-oauth` (10 minutes, the state's value) and shows the Strava button. The pairing's `POST /connect` sets that cookie too.
+1. `GET /signin` (20 per IP and hour): stores a single-use OAuth state of kind `signin` (10 minutes), sets `__Host-oauth` (10 minutes, the state's value) and answers 302 to Strava's consent page (the settings page shows the button that leads here). The pairing's `POST /connect` sets that cookie too. `GET /signin` and `GET /settings` opened on another host than `BASE_URL`'s (the workers.dev address) answer 302 to the same path on `BASE_URL`'s origin first: `__Host-` cookies stay on the host that set them. The bar's API answers on both hosts.
 2. `GET /strava/callback`: a `signin` state goes to `signIn()`. A browser without the cookie gets no session (login CSRF). An athlete we do not know: the fresh token is revoked and nothing is stored. Otherwise a session opens: `__Host-sid` (1 hour, Secure, HttpOnly, SameSite=Lax), the SHA-256 of its token in `web_sessions`. Pairing a bar from the same browser opens one too.
-3. `GET /settings`, `POST /settings/runna` (10 saves per athlete and hour), `POST /settings/runna/delete`, `POST /signout`: the URL must match `RUNNA_URL`; same-origin checked; each write is one batch.
+3. `GET /settings`, `POST /settings/runna` (10 saves per athlete and hour), `POST /settings/runna/delete`, `POST /signout`: the URL must match `RUNNA_URL`; same-origin checked (`sameOrigin()`: `Sec-Fetch-Site: same-origin`, else an `Origin` exactly `BASE_URL`'s; our pages are `no-referrer`, so browsers post their forms with `Origin: null`), a refused post gets a 403 page; each write is one batch.
 
-Tables of `migrations/0002_runna.sql` (run `pnpm db:migrate`, and `pnpm db:migrate:remote` for production): `oauth_states.kind` (`pair` or `signin`), `athletes.enc_runna_url` (sealed like the tokens), `web_sessions` (token hash, athlete, expiry), `plans` (the parsed plan, ETag, expiry).
+Tables of `migrations/0002_runna.sql` (run `pnpm db:migrate`, and for production `pnpm db:migrate:remote` BEFORE `pnpm run deploy`: the new code deployed on the old schema breaks pairing, its INSERT of `oauth_states.kind` fails, and `forgetAthlete()`'s batch fails on the missing tables): `oauth_states.kind` (`pair` or `signin`), `athletes.enc_runna_url` (sealed like the tokens), `web_sessions` (token hash, athlete, expiry), `plans` (the parsed plan, ETag, expiry).
 
 ## Runna plan
 
 Optional. The athlete saves the link of their Runna calendar (`https://cal.runna.com/<hex>.ics`, the only form accepted, in the Runna app: copy calendar link); the Worker reads it, never Runna's API.
 
-- `src/runna/feed.ts`: `fetchFeed()` is a conditional GET (`If-None-Match`), 5 s timeout, no redirect, refused above 1 MB. `currentPlan()` caches the parsed plan in D1 `plans` for `PLAN_TTL_MS` (1 hour). A failing or unreadable feed keeps the old plan and is retried at most hourly. 403, 404 or 410 drops the plan (Runna turned the calendar off). It never throws: a Runna failure cannot fail a summary.
+- `src/runna/feed.ts`: `fetchFeed()` is a conditional GET (`If-None-Match`), 5 s timeout, no redirect, refused above 1 MB. `currentPlan()` caches the parsed plan in D1 `plans` for `PLAN_TTL_MS` (1 hour). A failing or unreadable feed keeps the old plan, or stores the mark `FAILED_MARK` when there was none, and is retried at most hourly. 403, 404 or 410 drops the plan and stores `GONE_MARK` for an hour (Runna turned the calendar off; the settings page says so); a mark holds no workout and gives a `null` plan. `bar.ts` asks for the plan while Strava answers, and awaits it before any return. It never throws: a Runna failure cannot fail a summary.
 - `src/runna/plan.ts` (pure): `decodeFeed()` unfolds at byte level, `parseRunnaFeed()` keeps for each upcoming workout the date, week, type, distance (miles → km) and estimated duration, and counts the completed plan workouts. Nothing from the descriptions is kept. `planView()` gives the summary's `plan` for today in the feed's time zone.
 - The webhook's activity event expires the plan cache, so the next summary reads the feed again.
 - `plan` in the summary: `next` (`date`, `week`, `type`, `km`, `duration_s`), `race` (`date`, `km`, `days`), `week` (`index`, `total`), `progress` (`done`, `total`); `null` without Runna or without a readable feed.

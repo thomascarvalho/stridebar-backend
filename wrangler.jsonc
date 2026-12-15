@@ -7,6 +7,9 @@
   // for bars on releases that still call it.
   "routes": [{ "pattern": "stridebar.app", "custom_domain": true }],
   "workers_dev": true,
+  // `wrangler dev` would hand the Worker requests addressed to the route above: keep them on the
+  // local address, the BASE_URL of .dev.vars, or /settings and /signin redirect to themselves.
+  "dev": { "host": "localhost:8787", "upstream_protocol": "http" },
   // Served as they are, before the Worker: the favicon and the official Strava artwork (PNG, unmodified).
   "assets": {
     "directory": "./public"

@@ -24,12 +24,27 @@ const DAY_MS = 86_400_000;
 
 export const bar = new Hono<{ Bindings: Env }>();
 
-/**
- * The summary from Strava: every activity since the start of the 12-week trend or of this year,
- * whichever comes first (with two days' margin for time zones), plus older ones if none of them is
- * of the sport.
- */
+/** The summary from Strava, and the Runna plan beside it. */
 async function fromStrava(env: Env, athleteId: number, sport: Sport, now: number): Promise<string | StravaFailure> {
+  // Runna is asked while Strava answers: a slow feed does not add up to Strava's time. It never
+  // throws, and it is awaited before any return, so it is done before a revoked athlete is forgotten.
+  const planned = currentPlan(env, athleteId, now);
+  const activities = await stravaActivities(env, athleteId, sport, now);
+  const plan = await planned;
+  if (isFailure(activities)) return activities;
+  return JSON.stringify({ ...buildSummary(activities, sport, now, athleteOffset(activities)), plan });
+}
+
+/**
+ * Every activity since the start of the 12-week trend or of this year, whichever comes first (with
+ * two days' margin for time zones), plus older ones if none of them is of the sport.
+ */
+async function stravaActivities(
+  env: Env,
+  athleteId: number,
+  sport: Sport,
+  now: number,
+): Promise<StravaActivity[] | StravaFailure> {
   const token = await accessToken(env, athleteId, now);
   if (typeof token !== "string") return token;
 
@@ -44,8 +59,7 @@ async function fromStrava(env: Env, athleteId: number, sport: Sport, now: number
     if (isFailure(older)) return older;
     all = [...recent, ...older];
   }
-  const plan = await currentPlan(env, athleteId, now);
-  return JSON.stringify({ ...buildSummary(all, sport, now, athleteOffset(all)), plan });
+  return all;
 }
 
 bar.get("/bar/summary", async (c) => {

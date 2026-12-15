@@ -49,6 +49,32 @@ describe("parseRunnaFeed", () => {
     expect(parseRunnaFeed(onlyFree)).toBeNull();
   });
 
+  it("keeps an estimated duration only when it is a positive number", () => {
+    const withDuration = (line: string | null) =>
+      [
+        "BEGIN:VCALENDAR",
+        "PRODID:-//Runna//EN",
+        "BEGIN:VEVENT",
+        "UID:UPCOMING_PLAN_WORKOUT-00000000-0000-4000-8000-000000000000_plan_week_1_EASY_RUN_1",
+        "DTSTART:20261217",
+        "SUMMARY:Easy run • 5 km",
+        ...(line === null ? [] : [line]),
+        "END:VEVENT",
+        "END:VCALENDAR",
+      ].join("\n");
+    const duration = (line: string | null) => parseRunnaFeed(withDuration(line))?.workouts[0]?.duration_s;
+    expect(duration("X-WORKOUT-ESTIMATED-DURATION:1800")).toBe(1800);
+    for (const line of [
+      null,
+      "X-WORKOUT-ESTIMATED-DURATION:",
+      "X-WORKOUT-ESTIMATED-DURATION: ",
+      "X-WORKOUT-ESTIMATED-DURATION:0",
+      "X-WORKOUT-ESTIMATED-DURATION:-60",
+      "X-WORKOUT-ESTIMATED-DURATION:soon",
+    ])
+      expect(duration(line)).toBeNull();
+  });
+
   it("parses a 1 MB feed", () => {
     const event = (i: number) =>
       [

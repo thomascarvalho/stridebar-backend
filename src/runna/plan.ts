@@ -84,13 +84,14 @@ export function parseRunnaFeed(ics: string): PlanFeed | null {
     const id = /_plan_week_(\d+)_([A-Z_]+?)_\d+$/.exec(uid);
     const date = parseDate(props.get("DTSTART") ?? "");
     if (!id || !date) continue;
-    const duration = Number(props.get("X-WORKOUT-ESTIMATED-DURATION"));
+    // Empty, zero, negative or not a number: no estimate.
+    const duration = Number(props.get("X-WORKOUT-ESTIMATED-DURATION") ?? Number.NaN);
     workouts.push({
       date,
       week: Number(id[1]),
       type: id[2] as string,
       km: parseDistance(props.get("SUMMARY") ?? ""),
-      duration_s: Number.isFinite(duration) && props.has("X-WORKOUT-ESTIMATED-DURATION") ? duration : null,
+      duration_s: Number.isFinite(duration) && duration > 0 ? duration : null,
     });
   }
   if (done === 0 && workouts.length === 0) return null;

@@ -52,6 +52,20 @@ web.use("*", async (c, next) => {
   }
 });
 
+/**
+ * The settings and the sign-in live on BASE_URL's origin only: their cookies are `__Host-`, bound to
+ * the host that set them, so a sign-in started on another address (the Worker's workers.dev one)
+ * could never finish. Those two pages send the browser there first. The bar's API is left alone.
+ */
+for (const path of ["/settings", "/signin"]) {
+  web.get(path, async (c, next) => {
+    const base = new URL(c.env.BASE_URL).origin;
+    const url = new URL(c.req.url);
+    if (url.origin !== base) return c.redirect(`${base}${url.pathname}${url.search}`, 302);
+    await next();
+  });
+}
+
 web.get("/", (c) => {
   const lang = LANG;
   const t = TEXTS[lang];

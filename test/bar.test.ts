@@ -274,6 +274,49 @@ describe("the Runna plan in the summary", () => {
     expect(body.plan.next.type).toBe("EASY_RUN");
   });
 
+  it("asks Runna while Strava is still answering, not after", async () => {
+    const { token, athleteId } = await linkedBar();
+    await withRunna(athleteId);
+    let runnaAsked!: () => void;
+    const asked = new Promise<void>((resolve) => {
+      runnaAsked = resolve;
+    });
+    let runnaBeforeStrava = false;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.hostname === "cal.runna.com") {
+        runnaAsked();
+        return new Response(fixture);
+      }
+      if (url.pathname === "/api/v3/athlete/activities") {
+        // Strava answers once Runna was asked, or after a while if it never is.
+        runnaBeforeStrava = await Promise.race([
+          asked.then(() => true),
+          new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 2000)),
+        ]);
+        return Response.json([run(1, 5)]);
+      }
+      return new Response("unexpected", { status: 404 });
+    });
+    const res = await summary(token);
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { plan: { next: { type: string } } }).plan.next.type).toBe("EASY_RUN");
+    expect(runnaBeforeStrava).toBe(true);
+  });
+
+  it("forgets a revoked athlete with no plan left behind", async () => {
+    const { token, athleteId } = await linkedBar();
+    await withRunna(athleteId);
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.hostname === "cal.runna.com") return new Response(fixture);
+      if (url.pathname === "/api/v3/athlete/activities") return new Response("revoked", { status: 401 });
+      return new Response("unexpected", { status: 404 });
+    });
+    expect((await summary(token)).status).toBe(401);
+    expect(await env.DB.prepare("SELECT 1 FROM plans WHERE athlete_id = ?1").bind(athleteId).first()).toBeNull();
+  });
+
   it("stays 200 with a null plan when the feed fails and nothing is cached", async () => {
     const { token, athleteId } = await linkedBar();
     await withRunna(athleteId);
